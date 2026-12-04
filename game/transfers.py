@@ -23,6 +23,7 @@ MAX_SCOUTS = 3
 SCOUT_FRESH = 2              # известного игрока, которого скауты уже приносили, снова покажут не раньше чем через 2 окна
 INJ_SALE = 0.4               # травмированного (вне игры до конца полусезона) покупают только за 40% стоимости
 RECALL_FEE = 0.15            # вернуть своего игрока из аренды досрочно: компенсация арендовавшему клубу - 15% его стоимости
+SCOUT_STAR_W = [3, 4, 4, 2.5, 1.2]   # как часто на рынке скаутов встречаются 1, 2, 3, 4 и 5 звёзд по каждой шкале
 LOAN_BREAK_FEE = 0.1         # отправить чужого арендованного обратно досрочно: неустойка - 10% его стоимости
 
 GROWTH_MAX = 1.5             # клуб, который годами выступает выше ожиданий, может увеличить бюджет в 2.5 раза (еврокубки, спонсоры)
@@ -117,6 +118,7 @@ class TransferWindow:
     def open(self, kind):
         """kind: summer (перед сезоном) или winter (в середине сезона)."""
         c, s, world = self.c, self.s, self.c.world
+        self._kind = kind
         cid = s["club"]
         if s.get("window") and s["window"]["kind"] == kind and s["window"]["year"] == c.year:
             return self.w                                          # окно уже открыто (вернулись на экран)
@@ -410,12 +412,19 @@ class TransferWindow:
         return rng.choice(cands) if cands else None
 
     def _scout_market(self):
-        """Скауты, которых можно нанять в это окно: дешёвый, «чутьё» (видит сильных, но приносит мало), «охват» (приносит
-        много, но середнячков), крепкий и (летом) сильный. Шкалы - 1-5 звёзд."""
+        """Скауты, которых можно нанять в это окно. Каждое окно - свой набор: сколько их (летом 3-6, зимой 2-4) и сколько
+        звёзд у каждого по чутью и охвату (1-5) - случайно; сильные скауты на рынке встречаются реже."""
         c, rng = self.c, self.c.rng
         budget = annual_budget(c.world, self.s["club"])
-        kinds = [(rng.randint(1, 2), rng.randint(1, 2)), (rng.randint(4, 5), rng.randint(1, 2)), (rng.randint(1, 2), rng.randint(4, 5)),
-                 (3, 3), (rng.randint(4, 5), rng.randint(4, 5))]
+        n = rng.randint(3, 6) if getattr(self, "_kind", "summer") == "summer" else rng.randint(2, 4)
+        star = lambda: rng.choices([1, 2, 3, 4, 5], weights=SCOUT_STAR_W)[0]
+        kinds = []
+        for _ in range(n * 4):                                       # без двух одинаковых скаутов в одном окне
+            k = (star(), star())
+            if k not in kinds:
+                kinds.append(k)
+            if len(kinds) >= n:
+                break
         out = []
         for j, r in kinds:
             nat = rng.choices(list(stars_mod.REGEN_NATS), weights=list(stars_mod.REGEN_NATS.values()))[0]

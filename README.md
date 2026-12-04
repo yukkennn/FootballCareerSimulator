@@ -79,7 +79,8 @@ almost always goes to Real Madrid, Barcelona or Atlético, but which of them win
 - **Scouts.** Only scouts bring players to the transfer market: without scouts there is nobody to buy. Each scout has two scales of 1 to 5 stars.
   Judgement: how good the players he finds are and how precise the potential range is. Reach: how many players he brings per window
   (2 to 8 in summer, half as many in winter). A newly hired scout brings his finds at once. Scouts work for the club, not for the coach:
-  when the coach moves to another club, they stay behind.
+  when the coach moves to another club, they stay behind. Every window the scout market is different: 3-6 scouts in summer, 2-4 in winter,
+  with random stars on both scales (4-5 star scouts are rare).
 - **Market.** Every find has a kind: a starter, a squad player for rotation, a prospect (18-21), a cheap veteran (30-33), a well-known player,
   a gem (an undervalued youngster), a loan. The market also shows which scout found the player and what role he would have in your squad.
   Well-known players change from window to window: a star the scouts brought recently is shown again only after two windows.
@@ -241,7 +242,8 @@ macOS / Linux: `./run.sh`.
 - **Скауты.** Игроков на трансферный рынок приносят только скауты: без них покупать некого. У скаута две шкалы по 1-5 звёзд.
   Чутьё - насколько сильных игроков он находит и насколько точно видна вилка потенциала. Охват - сколько игроков он приносит за окно
   (летом от 2 до 8, зимой вдвое меньше). Нанятый скаут сразу приносит своих игроков. Скауты работают на клуб, а не на тренера:
-  при переходе тренера в другой клуб они остаются в старом.
+  при переходе тренера в другой клуб они остаются в старом. В каждое окно на рынке свои скауты: летом 3-6, зимой 2-4, звёзды по обеим шкалам
+  случайные (скауты на 4-5 звёзд попадаются редко).
 - **Рынок.** У каждой находки есть вид: в основу, замена для ротации, перспективный (18-21 год), недорогой опытный (30-33), известный игрок,
   находка (недооценённый молодой), аренда. Видно, какой скаут нашёл игрока и кем тот будет в вашей команде.
   Известные игроки меняются от окна к окну: звезду, которую скауты уже приносили, снова покажут только через два окна.
