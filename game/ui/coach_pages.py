@@ -9,7 +9,7 @@ from .. import i18n
 from ..i18n import tr
 from ..text import stars_text, trophy_name, stage, short_trophy, award_name, money
 from ..coach import pressure, DECAY, TACTICS, REL_LOVED
-from ..transfers import annual_budget, price
+from ..transfers import annual_budget, price, injured as tw_injured
 from .. import squad as squad_mod
 from . import theme
 from ..icons import qicon
@@ -343,6 +343,8 @@ def deal_text(m):
         return tr("deal.sell", n=m["name"], o=f"{m['ovr']:.0f}", f=f) if m.get("name") else tr("deal.sell_generic", f=f)
     if m["t"] == "talent":
         return tr("deal.talent", n=m["name"], f=f)
+    if m["t"] in ("recall", "loan_back"):
+        return tr("deal." + m["t"], n=m["name"], o=f"{m['ovr']:.0f}", f=f)
     return tr("deal.academy", f=f)
 
 def _item(text, align=Qt.AlignLeft, color=None, bold=False, tip=None, bg=None):
@@ -425,7 +427,7 @@ def fit_item(p):
     return _item(f"{f:.0f}%", Qt.AlignCenter, color=theme.ACCENT if f >= 85 else theme.GOLD if f >= 70 else theme.RED,
                  tip=tr("sq.fit_tip", v=f"{squad_mod.fatigue_pen(p):.1f}"))
 
-def squad_table(c, d, formation, sell=None, loan=None):
+def squad_table(c, d, formation, sell=None, loan=None, recall=None):
     """Весь состав по линиям: позиция, игрок, возраст, OVR, потенциал, форма, рыночная стоимость, роль (основа на позиции схемы /
     ротация / резерв) или состояние (травма, дисквалификация, просит трансфер, предложение большого клуба);
     если sell - кнопка «Продать», если loan - «В аренду»."""
@@ -482,15 +484,28 @@ def squad_table(c, d, formation, sell=None, loan=None):
             if sell:
                 loaned_in = bool(p.get("loan_from")) and p["loan_from"] != cid
                 if loaned_in:
-                    t.setCellWidget(r, 8, _cell_box(label(tr("st.loan_until"), "muted")))
+                    rf = tw.recall_fee(p)
+                    if recall:
+                        rb = _small_button(f"{tr('tw.loan_back')} · {eur(rf)}", rf <= c.coach["budget"] + 1e-9,
+                                           lambda _=False, pid=p["id"]: recall(pid))
+                        rb.setToolTip(tr("tw.loan_back_tip", f=eur(rf)))
+                        t.setCellWidget(r, 8, _cell_box(rb))
+                    else:
+                        t.setCellWidget(r, 8, _cell_box(label(tr("st.loan_until"), "muted")))
                     continue
-                b = _small_button(tr("tw.sell"), True, lambda _=False, pid=p["id"]: sell(pid))
-                b.setToolTip(tr("tw.sell_tip", f=eur(tw.sale_fee(p)), v=f"{tw.loss(p):.1f}"))
+                if not tw.can_sell(p):
+                    nl = label(tr("tw.inj_no_sale"), "muted"); nl.setToolTip(tr("tw.inj_no_sale_tip"))
+                    t.setCellWidget(r, 8, _cell_box(nl))
+                    continue
+                inj = tw_injured(p)
+                off = None if inj else off
+                b = _small_button(tr("tw.sell") + (f" · {eur(tw.sale_fee(p))}" if inj else ""), True, lambda _=False, pid=p["id"]: sell(pid))
+                b.setToolTip(tr("tw.inj_sale_tip", f=eur(tw.sale_fee(p))) if inj else tr("tw.sell_tip", f=eur(tw.sale_fee(p)), v=f"{tw.loss(p):.1f}"))
                 if off:
                     b.setStyleSheet(b.styleSheet() + f" QPushButton {{ color: {theme.GOLD}; border-color: {theme.GOLD}; }}")
                     b.setText(f"{tr('tw.sell')} {eur(off['fee'])}")
                 items = [b]
-                if loan:
+                if loan and not inj:
                     lb = _small_button(tr("tw.loan_out"), True, lambda _=False, pid=p["id"]: loan(pid))
                     lb.setToolTip(tr("tw.loan_out_tip")); items.append(lb)
                 t.setCellWidget(r, 8, _cell_box(*items))
@@ -698,9 +713,13 @@ class TransferWindowPage(QWidget):
                 else:
                     yt.setItem(r, 0, _item(tr("tw.academy"), bold=True))
                     yt.setItem(r, 1, _item(tr("tw.academy_line"), color=theme.MUTED)); yt.setSpan(r, 1, 1, 5)
+                    ok = ok and not y.get("active")
                 yt.setItem(r, 6, _item(eur(y["price"]), Qt.AlignRight, color=theme.GOLD))
-                yt.setCellWidget(r, 9, _cell_box(_small_button(tr("tw.bought") if y["done"] else tr("tw.buy"), ok,
-                                                               lambda _=False, i=i: self.youth.emit(i))))
+                yb = _small_button(tr("tw.bought") if y["done"] else tr("tw.academy_active", n=y["active"]) if y.get("active") else tr("tw.buy"), ok,
+                                   lambda _=False, i=i: self.youth.emit(i))
+                if y.get("active"):
+                    yb.setToolTip(tr("tw.academy_active_tip"))
+                yt.setCellWidget(r, 9, _cell_box(yb))
             yt.horizontalHeader().setVisible(False); _fit_rows(yt)
             left.addWidget(yt)
         self.ltabs.addTab(mhost, tr("tw.tab_market"))
@@ -709,7 +728,7 @@ class TransferWindowPage(QWidget):
         players = squad_mod.squad(c); lc = squad_mod.line_counts(players)
         sv.addWidget(label(tr("sq.counts", n=len(players), g=lc["GK"], d=lc["DEF"], m=lc["MID"], a=lc["ATT"]), "muted"))
         sv.addWidget(squad_table(c, d, s.get("formation", squad_mod.DEFAULT_FORMATION), sell=self.sell.emit,
-                                 loan=lambda pid: self.action.emit("loan_out", pid)), 1)
+                                 loan=lambda pid: self.action.emit("loan_out", pid), recall=lambda pid: self.action.emit("recall", pid)), 1)
         self.ltabs.addTab(shost, tr("tw.squad") + f" ({len(players)})")
         # основа (вручную - и после сделок)
         lhost = QWidget(); lv = QVBoxLayout(lhost); lv.setContentsMargins(10, 8, 10, 8)
@@ -755,9 +774,16 @@ class TransferWindowPage(QWidget):
         away = [p for p in stars_mod.all_players(c.stars) if p.get("loan_from") == cid and p["club"] != cid]
         v.addWidget(label(tr("tw.on_loan"), "h2"))
         if away:
+            full = self.tw.squad_full()
             for p in away:
-                v.addWidget(label(tr("tw.on_loan_row", n=p["name"], pos=p["pos"], o=f"{p['ovr']:.0f}", club=d.clubs[p["club"]]["name"],
-                                     m=round(100 * p.get("loan_min", 0.5))), None, True))
+                row = QHBoxLayout(); row.setSpacing(10)
+                row.addWidget(label(tr("tw.on_loan_row", n=p["name"], pos=p["pos"], o=f"{p['ovr']:.0f}", club=d.clubs[p["club"]]["name"],
+                                       m=round(100 * p.get("loan_min", 0.5))), None, True), 1)
+                rf = self.tw.recall_fee(p)
+                rb = _small_button(f"{tr('tw.recall')} · {eur(rf)}", rf <= c.coach["budget"] + 1e-9 and not full,
+                                   lambda _=False, pid=p["id"]: self.action.emit("recall", pid))
+                rb.setToolTip(tr("tw.recall_tip", f=eur(rf))); row.addWidget(rb)
+                v.addLayout(row)
         else:
             v.addWidget(label(tr("end.none"), "muted"))
         v.addWidget(label(tr("tw.loan_hint"), "muted", True)); v.addStretch()
@@ -924,6 +950,9 @@ def coach_season_html(c, d, r):
     if sq:
         h.append(f"<div style='margin:8px 12px 2px 12px; font-weight:700'>{tr('sqev.title')}</div>{sq}")
     h.append(best_coach_html(r, d))
+    if r.get("ballon"):
+        from .pages import ReportPage
+        h.append(ReportPage.ballon_html(r["ballon"], d))
     # --- руководство
     a, b = r["anger_before"], r["anger_after"]
     h.append("</td><td width='45%' valign='top'>")

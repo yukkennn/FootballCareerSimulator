@@ -20,6 +20,10 @@ from .career import market_value
 BUY_PREMIUM = 1.15           # покупка дороже рыночной стоимости
 LOAN_FEE = 0.1               # аренда игрока на сезон - 10% его стоимости
 MAX_SCOUTS = 3
+SCOUT_FRESH = 2              # известного игрока, которого скауты уже приносили, снова покажут не раньше чем через 2 окна
+INJ_SALE = 0.4               # травмированного (вне игры до конца полусезона) покупают только за 40% стоимости
+RECALL_FEE = 0.15            # вернуть своего игрока из аренды досрочно: компенсация арендовавшему клубу - 15% его стоимости
+LOAN_BREAK_FEE = 0.1         # отправить чужого арендованного обратно досрочно: неустойка - 10% его стоимости
 
 GROWTH_MAX = 1.5             # клуб, который годами выступает выше ожиданий, может увеличить бюджет в 2.5 раза (еврокубки, спонсоры)
 
@@ -82,6 +86,14 @@ def pot_width(s):
     """Ширина вилки потенциала: без скаутов 10, с лучшими - 2."""
     return int(round(10 - 8 * scouting(s)))
 
+def injured(p):
+    """Травма (не дисквалификация)."""
+    return bool(p.get("inj")) and p.get("inj_kind") != "ban"
+
+def long_injury(p):
+    """Вне игры больше чем на полусезон."""
+    return injured(p) and p["inj"] >= 2
+
 def scout_finds(scout, kind):
     n = SCOUT_FIND[scout["reach"]]
     return n if kind == "summer" else (n + 1) // 2
@@ -109,6 +121,9 @@ class TransferWindow:
         if s.get("window") and s["window"]["kind"] == kind and s["window"]["year"] == c.year:
             return self.w                                          # окно уже открыто (вернулись на экран)
         s.setdefault("fin", {"spent": 0.0, "income": 0.0})
+        s["win_no"] = s.get("win_no", 0) + 1                       # счётчик окон: скауты не носят одних и тех же звёзд
+        seen = s.get("scout_seen") or {}
+        s["scout_seen"] = {k: v for k, v in seen.items() if v > s["win_no"] - SCOUT_FRESH - 1}
         academy, returned, left = [], [], []
         if kind == "summer" and s.get("budget_year") != c.year:
             salaries = sum(x["salary"] for x in s.get("scouts") or [])
@@ -200,14 +215,19 @@ class TransferWindow:
         known = [p for p in stars_mod.all_players(c.stars) if p["club"] != cid and p["age"] <= 33 and p["ovr"] >= need(p["pos"]) + 1
                  and p["ovr"] <= team + 4 + 2 * j and p["club"] in world.club_league and p["club"] not in stars_mod.PROTECTED
                  and not p.get("loan_from") and p["id"] not in self._taken]
+        # каждое окно - другие звёзды: кого скауты приносили в последние окна, идут в конец очереди
+        seen = s.setdefault("scout_seen", {})
+        win_no = s.get("win_no", 0)
         rng.shuffle(known)
-        known.sort(key=lambda p: -(min(8.0, p["ovr"] - need(p["pos"])) + 2 * p.get("real", False) + rng.random() * 3))
+        known.sort(key=lambda p: (seen.get(p["id"], -99) > win_no - SCOUT_FRESH - 1,
+                                  -(min(6.0, p["ovr"] - need(p["pos"])) + 1.0 * p.get("real", False) + rng.random() * 7)))
         for _ in range(n):
             k = rng.choices(list(weights), weights=list(weights.values()))[0]
             cd = None
             if k == "known":
                 while known and cd is None:
                     p = known.pop(0)
+                    seen[p["id"]] = win_no
                     affordable = cost(p["ovr"], p["age"], p["pot"]) <= budget * 1.1
                     if self._refuses(p, team):
                         self.refused += 1                                 # отказался обсуждать - на рынке его нет
@@ -330,7 +350,8 @@ class TransferWindow:
         return [{"kind": "talent", "name": stars_mod.gen_name(rng, nat, c.d.countries[nat]["conf"]), "pos": pos, "age": 17,
                  "ovr": round(ovr, 1), "pot": round(real, 1), "pot_hype": hype,
                  "price": round(max(0.05, a * rng.uniform(0.04, 0.08)), 2), "done": False},
-                {"kind": "academy", "price": round(max(0.05, a * 0.12), 2), "bonus": 4.0, "seasons": 3, "done": False}]
+                {"kind": "academy", "price": round(max(0.05, a * 0.12), 2), "bonus": 4.0, "seasons": 3, "done": False,
+                 "active": (self.s.get("academy_bonus") or {}).get("left", 0)}]        # прошлое вложение ещё действует: столько сезонов
 
     def _big_offers(self, kind="summer"):
         """Предложения других клубов о покупке ваших игроков: {id игрока: {клуб, сумма}}.
@@ -339,7 +360,7 @@ class TransferWindow:
         недовольных. Сумма всегда выше обычной продажи; чем богаче покупатель, тем щедрее."""
         c, s, world, rng = self.c, self.s, self.c.world, self.c.rng
         cid = s["club"]
-        players = [p for p in squad_mod.squad(c) if not (p.get("loan_from") and p["loan_from"] != cid)]
+        players = [p for p in squad_mod.squad(c) if not (p.get("loan_from") and p["loan_from"] != cid) and not injured(p)]
         if not players:
             return {}
         n = rng.choice([1, 2, 2, 3, 3, 4]) if kind == "summer" else rng.choice([0, 0, 1, 1, 2])
@@ -372,7 +393,7 @@ class TransferWindow:
         """Клубы послабее просят в аренду ваших молодых и запасных: [{игрок, клуб, плата}]."""
         c, s, world, rng = self.c, self.s, self.c.world, self.c.rng
         xi = {p["id"] for _, p, _ in squad_mod.current_xi(c) if p}
-        cands = [p for p in squad_mod.squad(c) if p["id"] not in xi and (p["age"] <= 23 or p.get("unhappy"))]
+        cands = [p for p in squad_mod.squad(c) if p["id"] not in xi and (p["age"] <= 23 or p.get("unhappy")) and not injured(p)]
         rng.shuffle(cands)
         out = []
         for p in cands[:3]:
@@ -414,7 +435,18 @@ class TransferWindow:
 
     def sale_fee(self, p):
         off = (self.w or {}).get("offers", {}).get(p["id"])
+        if injured(p):                                             # травмированного берут только с большой скидкой
+            return round(price(p["ovr"], p["age"], p["pot"]) * INJ_SALE, 2)
         return off["fee"] if off else round(price(p["ovr"], p["age"], p["pot"]) * 0.9, 2)
+
+    def can_sell(self, p):
+        """Продать нельзя арендованного и игрока с долгой травмой (вне игры больше полусезона): его никто не купит."""
+        return not (p.get("loan_from") and p["loan_from"] != self.s["club"]) and not long_injury(p)
+
+    def recall_fee(self, p):
+        """Досрочно вернуть своего из аренды (компенсация клубу) или отправить чужого обратно (неустойка)."""
+        k = RECALL_FEE if p.get("loan_from") == self.s["club"] else LOAN_BREAK_FEE
+        return round(max(0.02, price(p["ovr"], p["age"], p["pot"]) * k), 2)
 
     def squad_full(self):
         return len(squad_mod.squad(self.c)) >= squad_mod.MAX_SQUAD
@@ -447,18 +479,20 @@ class TransferWindow:
         c, s, world, rng = self.c, self.s, self.c.world, self.c.rng
         win, cid = self.w, s["club"]
         p = stars_mod.find(c.stars, pid)
-        if not p or p["club"] != cid or p.get("loan_from"):         # арендованного продать нельзя
+        if not p or p["club"] != cid or p.get("loan_from") or long_injury(p):   # арендованного и долго травмированного продать нельзя
             return False
         before = self.rating()
         fee = self.sale_fee(p)
         off = win.get("offers", {}).pop(pid, None)
+        if injured(p):
+            off = None                                            # предложение клуба отозвано: игрок травмирован
         if off:
             stars_mod.move(p, off["club"], world)                 # покупатель становится сильнее
         else:
             buyers = [x for x in world.club_league if not c.d.clubs[x]["reserve"] and x != cid and x not in stars_mod.PROTECTED
                       and abs(world.team_ovr(x) - p["ovr"]) <= 4]
             stars_mod.move(p, rng.choice(buyers) if buyers else rng.choice(list(world.club_league)), world)
-        p.update(squad=False, unhappy=False, inj=0, inj_kind=None, fit=100.0)
+        p.update(squad=False, unhappy=False, fit=100.0)          # травма уходит вместе с игроком
         s["budget"] = round(s["budget"] + fee, 2); s["fin"]["income"] += fee
         squad_mod.apply_to_world(c)
         win["log"].append({"t": "sell", "name": p["name"], "ovr": p["ovr"], "fee": fee, "d": round(self.rating() - before, 2),
@@ -470,7 +504,7 @@ class TransferWindow:
         c, s, world = self.c, self.s, self.c.world
         win, cid = self.w, s["club"]
         p = stars_mod.find(c.stars, pid)
-        if not p or p["club"] != cid or p.get("loan_from"):
+        if not p or p["club"] != cid or p.get("loan_from") or injured(p):    # травмированного в аренду не берут
             return False
         club = club or self._loan_destination(p)
         if not club:
@@ -489,6 +523,32 @@ class TransferWindow:
                            "to": club})
         return True
 
+    def recall(self, pid):
+        """Досрочный конец аренды за деньги из бюджета: свой игрок возвращается в команду, чужой - в свой клуб."""
+        c, s, world = self.c, self.s, self.c.world
+        win, cid = self.w, s["club"]
+        p = stars_mod.find(c.stars, pid)
+        if not p or not p.get("loan_from"):
+            return False
+        mine = p["loan_from"] == cid and p["club"] != cid
+        theirs = p["club"] == cid and p["loan_from"] != cid
+        fee = self.recall_fee(p)
+        if not (mine or theirs) or fee > s["budget"] + 1e-9 or (mine and self.squad_full()):
+            return False
+        before = self.rating()
+        club = p["club"]
+        stars_mod.move(p, p["loan_from"], world)
+        p["squad"] = mine
+        for k in ("loan_from", "loan_until", "loan_min"):
+            p.pop(k, None)
+        if mine:
+            p.update(fresh=True, unhappy=False, min=0.0)
+        s["budget"] = round(s["budget"] - fee, 2); s["fin"]["spent"] += fee
+        squad_mod.apply_to_world(c)
+        win["log"].append({"t": "recall" if mine else "loan_back", "name": p["name"], "ovr": p["ovr"], "fee": fee,
+                           "d": round(self.rating() - before, 2), "club": club if mine else p["club"]})
+        return True
+
     def accept_loan_offer(self, i):
         o = self.w["loan_offers"][i]
         return not o["done"] and self.loan_out(o["pid"], o["club"], o["fee"])
@@ -497,7 +557,7 @@ class TransferWindow:
         c, s = self.c, self.s
         win, cid = self.w, s["club"]
         y = win["youth"][i]
-        if y["done"] or y["price"] > s["budget"] + 1e-9 or (y["kind"] == "talent" and self.squad_full()):
+        if y["done"] or y["price"] > s["budget"] + 1e-9 or (y["kind"] == "talent" and self.squad_full()) or y.get("active"):
             return False
         s["budget"] = round(s["budget"] - y["price"], 2); s["fin"]["spent"] += y["price"]
         y["done"] = True

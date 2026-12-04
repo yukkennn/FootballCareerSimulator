@@ -60,6 +60,17 @@ def team_mult(tactic, rating, formation, tired=False):
     f = squad_mod.FORMATIONS.get(formation, squad_mod.FORMATIONS[squad_mod.DEFAULT_FORMATION])[1]
     return round(t[0] * f[0], 3), round(t[1] * f[1], 3)
 
+def ballon_vote(star_out, rng, year, cid):
+    """Золотой мяч сезона в карьере тренера: голосование среди звёзд мира (как у игрока, но без самого игрока).
+    -> {year, top: первая десятка, mine: игроки вашего клуба в топ-30 [(место, игрок)], coach: True}."""
+    from .stats import BDO_APPEAL
+    field = sorted(((s["pts"] * BDO_APPEAL.get(s["pos"], 1.0) * (1 + rng.gauss(0, 0.04)), s) for s in star_out), key=lambda x: -x[0])
+    ranked = [x[1] for x in field][:30]
+    slim = lambda s: {"name": s["name"], "nat": s["nat"], "club": s["club"], "pos": s["pos"], "goals": s["goals"],
+                      "assists": s["assists"], "me": s["club"] == cid}
+    return {"year": year + 1, "coach": True, "rank": None, "top": [slim(s) for s in ranked[:10]],
+            "mine": [[i, slim(s)] for i, s in enumerate(ranked, 1) if s["club"] == cid]}
+
 def place_points(rank, target, n):
     """Очки раздражения за место в таблице: ниже задачи - плюс (большой провал непропорционально хуже), выше - минус."""
     x = (rank - target) / max(1, n - 1)
@@ -326,7 +337,7 @@ class CoachCareer:
             sq_events += squad_mod.play_half(c, press=t2 == "press")
             sq_events += squad_mod.end_of_season(c)                        # недовольные без игры, молодые без минут
         comps = w.club_comps(res, cid)
-        stars_mod.simulate(c.stars, w, res, rng)                            # звёзды мира играют сезон (до переходов между дивизионами)
+        star_out = stars_mod.simulate(c.stars, w, res, rng)                 # звёзды мира играют сезон (до переходов между дивизионами)
         lid = w.club_league[cid]
         league = d.leagues[lid]
         lg = comps[0]
@@ -346,6 +357,7 @@ class CoachCareer:
         me_pts = -99.0 if fired_mid else coaches_mod.points(c, res, cid, exp_rank, s["rating"])
         top, my_rank = coaches_mod.season(c, res, pend.get("rival_exp") or {}, me_pts)
         rec["best_coach"] = {"top": top, "rank": None if fired_mid else my_rank}
+        rec["ballon"] = ballon_vote(star_out, rng, year, cid)
         changed = w.advance(res)
         ev = changed.get(cid)
         if ev:

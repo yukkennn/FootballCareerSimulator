@@ -82,9 +82,15 @@ almost always goes to Real Madrid, Barcelona or Atlético, but which of them win
   when the coach moves to another club, they stay behind.
 - **Market.** Every find has a kind: a starter, a squad player for rotation, a prospect (18-21), a cheap veteran (30-33), a well-known player,
   a gem (an undervalued youngster), a loan. The market also shows which scout found the player and what role he would have in your squad.
+  Well-known players change from window to window: a star the scouts brought recently is shown again only after two windows.
+- **Injuries and loans.** A player out for more than half a season cannot be sold or loaned out; one with a shorter injury sells only for 40%
+  of his value, and offers from other clubs are withdrawn. You can recall your own player from a loan at any window (15% of his value goes to
+  the club as compensation) or send a loaned-in player back early (10% penalty).
 - **Academy.** A graduate's potential is a lottery: most are a little below the starting XI, about 10% are talents and about 2% are stars.
-  Investing in the academy doubles the chance of a talent or a star for 3 seasons, but does not lift every graduate. About one young talent
-  in four never develops: usually that only shows by age 21, but a scout with 4-5 star judgement sees it at once.
+  Investing in the academy doubles the chance of a talent or a star for 3 seasons, but does not lift every graduate; a new investment is possible
+  only when the previous one has run out. About one young talent in four never develops: usually that only shows by age 21, but a scout with
+  4-5 star judgement sees it at once.
+- **Ballon d'Or.** The coach's season report shows the Ballon d'Or vote of that season too, with your club's players among the 30 nominees.
 - **Flags.** Players, coaches and scouts are shown with their country's flag (`assets/flags/`, downloaded by `tools/fetch_flags.py`).
 - **Names.** Generated people get names from 36 regions of the world (`game/names.py`).
 
@@ -238,9 +244,14 @@ macOS / Linux: `./run.sh`.
   при переходе тренера в другой клуб они остаются в старом.
 - **Рынок.** У каждой находки есть вид: в основу, замена для ротации, перспективный (18-21 год), недорогой опытный (30-33), известный игрок,
   находка (недооценённый молодой), аренда. Видно, какой скаут нашёл игрока и кем тот будет в вашей команде.
+  Известные игроки меняются от окна к окну: звезду, которую скауты уже приносили, снова покажут только через два окна.
+- **Травмы и аренды.** Игрока, который выбыл больше чем на полсезона, нельзя продать или отдать в аренду, а с травмой покороче его покупают
+  только за 40% стоимости, и предложения клубов отзываются. Своего игрока можно вернуть из аренды в любое окно (клубу - компенсация 15% его
+  стоимости), а чужого арендованного - отправить обратно досрочно (неустойка 10%).
 - **Академия.** Потенциал воспитанника - лотерея: большинство чуть слабее основы, около 10% - таланты, около 2% - звёзды. Вложение в академию
-  на 3 сезона вдвое повышает шанс на таланта или звезду, но не усиливает всех подряд. Примерно каждый четвёртый молодой талант не раскрывается:
-  обычно это видно лишь к 21 году, а скаут с чутьём 4-5 звёзд видит сразу.
+  на 3 сезона вдвое повышает шанс на таланта или звезду, но не усиливает всех подряд; новое вложение можно сделать, только когда закончится
+  прошлое. Примерно каждый четвёртый молодой талант не раскрывается: обычно это видно лишь к 21 году, а скаут с чутьём 4-5 звёзд видит сразу.
+- **Золотой мяч.** В отчёте тренера о сезоне есть и голосование за Золотой мяч этого сезона, с вашими игроками среди 30 номинантов.
 - **Флаги.** У игроков, тренеров и скаутов показан флаг их страны (`assets/flags/`, скачивает `tools/fetch_flags.py`).
 - **Имена.** Сгенерированные люди получают имена 36 регионов мира (`game/names.py`).
 

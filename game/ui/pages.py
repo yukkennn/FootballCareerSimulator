@@ -564,8 +564,9 @@ class ReportPage(QWidget):
     @staticmethod
     def ballon_html(b, d):
         """Плашка Золотого мяча: победитель и тройка; ваше место; кто впереди, если вы во второй или третий."""
+        coach = b.get("coach")                     # карьера тренера: «me» - игрок вашего клуба
         def who(x):
-            return tr("bdo.you") if x.get("me") else x["name"]
+            return x["name"] if coach else tr("bdo.you") if x.get("me") else x["name"]
         sm = lambda v, a="left", c=None, bold=False: (f"<td style='padding:2px 6px; text-align:{a};" + (f" color:{c};" if c else "") +
                                                       (" font-weight:700;" if bold else "") + f"'>{v}</td>")
         head = "".join(sm(x, "left" if i < 3 else "center", theme.MUTED) for i, x in
@@ -573,7 +574,7 @@ class ReportPage(QWidget):
         rows = [f"<tr>{head}</tr>"]
         for i, x in enumerate(b["top"], 1):
             me = x.get("me")
-            if i > 5 and not me:                       # топ-5 и ваша строка, если вы в первой десятке
+            if i > (10 if coach else 5) and not me:    # топ-5 и ваша строка, если вы в первой десятке (тренеру - десятка)
                 continue
             col = theme.GOLD if me else (theme.TEXT if i <= 3 else None)
             name = (f"<b>{escape(who(x))}</b>" if i <= 3 or me else escape(who(x))) + \
@@ -582,7 +583,12 @@ class ReportPage(QWidget):
                         f"{escape(tr('pos.' + x['pos']))}</span>", "left", col) + sm(x["goals"], "center", col) + sm(x["assists"], "center", col) + "</tr>")
         rows = ["<table width='100%' cellspacing='0' style='margin:2px 0 6px 0;'>" + "".join(rows) + "</table>"]
         r = b.get("rank")
-        if r == 1:
+        if coach:
+            mine = b.get("mine") or []
+            names = ", ".join(f"{x['name']} ({i})" for i, x in mine)
+            foot = (f"<div>{escape(tr('bdo.coach_mine', names=names))}</div>" if mine
+                    else f"<div style='color:{theme.MUTED}'>{tr('bdo.coach_none')}</div>")
+        elif r == 1:
             foot = f"<div style='color:{theme.GOLD}; font-weight:700'>{tr('bdo.you_won')}</div>"
         elif r:
             foot = f"<div>{tr('bdo.place', r=r)}</div>"

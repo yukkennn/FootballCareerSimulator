@@ -82,16 +82,22 @@ def details_html(d, s):
 
 def ballon_html(b, d):
     rows = []
+    coach = b.get("coach")                         # карьера тренера: «me» - игрок вашего клуба
     for i, x in enumerate(b["top"], 1):
         me = x.get("me")
-        if i > 5 and not me:
+        if i > (10 if coach else 5) and not me:
             continue
-        who = tr("bdo.you") if me else x["name"]
+        who = x["name"] if coach else tr("bdo.you") if me else x["name"]
         club = d.clubs[x["club"]]["name"] if x["club"] in d.clubs else ""
         name = f'{flag(x.get("nat"), d)}<b>{esc(who)}</b><br><span class="muted small">{esc(club)} · {esc(d.country_name(x["nat"], i18n.LANG))}</span>'
         rows.append(_tr([i, name, f'<b>{esc(x["pos"])}</b>', x["goals"], x["assists"]], "me" if me else ""))
     r = b.get("rank")
-    if r == 1:
+    if coach:
+        mine = b.get("mine") or []
+        names = ", ".join(f"{x['name']} ({i})" for i, x in mine)
+        foot = (f'<div>{esc(tr("bdo.coach_mine", names=names))}</div>' if mine
+                else f'<div class="muted">{esc(tr("bdo.coach_none"))}</div>')
+    elif r == 1:
         foot = f'<div class="gold b">{esc(tr("bdo.you_won"))}</div>'
     elif r:
         foot = f"<div>{esc(tr('bdo.place', r=r))}</div>"

@@ -288,7 +288,8 @@ T = {
  "tw.on_loan": ("Ваши игроки в аренде", "Your players on loan"),
  "tw.on_loan_row": ("{n} ({pos}, {o}) - «{club}», играет ~{m}% минут", "{n} ({pos}, {o}) - {club}, playing ~{m}% of minutes"),
  "tw.loan_hint": ("Молодой игрок без минут растёт втрое медленнее; в аренде, где он играет, - почти как в основе. "
-                  "Кнопка «В аренду» есть у каждого игрока в составе справа.",
+                  "Кнопка «В аренду» есть у каждого игрока в составе справа. Вернуть игрока из аренды досрочно можно за компенсацию клубу (15% стоимости), "
+                  "а отправить чужого арендованного обратно - за неустойку (10%).",
                   "A youngster without minutes develops three times slower; on loan where he plays - almost like a starter. "
                   "Every squad player on the right has a «Loan out» button."),
  "tw.returned": ("Вернулись из аренды: {n}", "Back from loan: {n}"), "tw.loans_ended": ("Аренда закончилась, ушли: {n}", "Loans ended, left: {n}"),
@@ -339,6 +340,16 @@ T = {
  "deal.loan_in": ("Аренда: {n} (OVR {o}) за {f}", "Loan in: {n} (OVR {o}) for {f}"),
  "deal.loan_out": ("Отдан в аренду: {n} (OVR {o}), {f}", "Loaned out: {n} (OVR {o}), {f}"),
  "deal.no_fee": ("без платы", "no fee"),
+ "deal.recall": ("Возвращён из аренды досрочно: {n} (OVR {o}), компенсация {f}", "Recalled from loan early: {n} (OVR {o}), compensation {f}"),
+ "deal.loan_back": ("Аренда прервана: {n} (OVR {o}) вернулся в свой клуб, неустойка {f}", "Loan ended early: {n} (OVR {o}) went back to his club, penalty {f}"),
+ "tw.recall": ("Вернуть", "Recall"), "tw.loan_back": ("Вернуть в клуб", "Send back"),
+ "tw.recall_tip": ("Вернуть из аренды сейчас: компенсация клубу {f} из вашего бюджета", "Recall him now: {f} compensation to the club from your budget"),
+ "tw.loan_back_tip": ("Прервать аренду и отправить игрока обратно: неустойка {f} из вашего бюджета", "End the loan and send him back: {f} penalty from your budget"),
+ "tw.inj_no_sale": ("Травма: никто не купит", "Injured: no buyers"),
+ "tw.inj_sale_tip": ("Травмирован: покупатели дают только {f} (40% стоимости), предложения клубов отозваны", "Injured: buyers offer only {f} (40% of the value), club offers withdrawn"),
+ "tw.inj_no_sale_tip": ("Долгая травма: пока он не восстановится, его никто не купит и не возьмёт в аренду", "Long injury: nobody will buy or loan him until he recovers"),
+ "tw.academy_active": ("Действует ещё {n} сез.", "Active for {n} more season(s)"),
+ "tw.academy_active_tip": ("Прошлое вложение в академию ещё работает: новое можно сделать, когда оно закончится", "The previous academy investment is still running: you can invest again when it ends"),
  "deal.scout": ("Нанят скаут {n}, зарплата {f}", "Hired scout {n}, salary {f}"),
  # --- лучший тренер мира
  "award.best_coach": ("Лучший тренер мира", "World Coach of the Year"),
@@ -521,6 +532,8 @@ T = {
  "bdo.ahead": ("Впереди вас: {names}", "Ahead of you: {names}"),
  "bdo.row": ("{i}. {name} ({club}, {nat}) — {g} гол., {a} пер.", "{i}. {name} ({club}, {nat}) — {g} goals, {a} assists"),
  "bdo.you": ("Вы", "You"),
+ "bdo.coach_mine": ("Ваши игроки в топ-30: {names}", "Your players in the top 30: {names}"),
+ "bdo.coach_none": ("Ваших игроков нет среди 30 номинантов", "None of your players is among the 30 nominees"),
  "bdo.col_player": ("Игрок", "Player"), "bdo.col_pos": ("Позиция", "Position"),
  "report.honours": ("Трофеи и награды", "Trophies and awards"),
  "end.tab.comps": ("По турнирам", "By competition"),

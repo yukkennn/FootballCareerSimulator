@@ -232,7 +232,7 @@ class MainWindow(QMainWindow):
             p.buy.connect(lambda i: (tw.buy(i), refresh())); p.sell.connect(lambda pid: (tw.sell(pid), refresh()))
             p.youth.connect(lambda i: (tw.youth(i), refresh())); p.done.connect(back)
             p.formation.connect(lambda f: (self.career.coach.__setitem__("formation", f), refresh()))
-            ops = {"loan_out": tw.loan_out, "loan_offer": tw.accept_loan_offer, "hire": tw.hire_scout, "fire": tw.fire_scout,
+            ops = {"loan_out": tw.loan_out, "loan_offer": tw.accept_loan_offer, "hire": tw.hire_scout, "fire": tw.fire_scout, "recall": tw.recall,
                    "refresh": lambda _x: None}                     # основа изменена вручную - экран перестраивается
             p.action.connect(lambda k, x: (ops[k](x), refresh()))
             self._set(p)

@@ -4,13 +4,13 @@ from .. import i18n
 from ..i18n import tr
 from ..text import stars_text, trophy_name, stage, short_trophy, award_name, money
 from ..coach import pressure, DECAY, TACTICS, REL_LOVED, season_label
-from ..transfers import annual_budget, price, pot_width, scouting, scouts_of, scout_finds, MAX_SCOUTS
+from ..transfers import annual_budget, price, pot_width, scouting, scouts_of, scout_finds, MAX_SCOUTS, injured as tw_injured
 from .. import squad as squad_mod
 from .. import stars as stars_mod
 from ..ui import theme
 from ..icons import svg
 from .parts import esc, btn, logo, club_card, kv, flag
-from .report import league_table_html, details_html
+from .report import league_table_html, details_html, ballon_html
 
 POS_ORDER = ["GK", "CB", "LB", "RB", "CDM", "CM", "CAM", "LM", "RM", "LW", "RW", "CF", "ST"]
 # сортировка рынка: (ключ, номер столбца как в десктопной версии, по убыванию)
@@ -87,6 +87,8 @@ def deal_text(m):
         return tr("deal.sell", n=m["name"], o=f"{m['ovr']:.0f}", f=f) if m.get("name") else tr("deal.sell_generic", f=f)
     if m["t"] == "talent":
         return tr("deal.talent", n=m["name"], f=f)
+    if m["t"] in ("recall", "loan_back"):
+        return tr("deal." + m["t"], n=m["name"], o=f"{m['ovr']:.0f}", f=f)
     return tr("deal.academy", f=f)
 
 def board_reason_text(key, r):
@@ -254,6 +256,8 @@ def coach_season_html(c, d, r):
     if sq:
         h.append(f'<div class="blk"><div class="bh">{esc(tr("sqev.title"))}</div><div class="pad lines">{sq}</div></div>')
     h.append(best_coach_html(r, d))
+    if r.get("ballon"):
+        h.append(f'<div class="blk"><div class="pad">{ballon_html(r["ballon"], d)}</div></div>')
     h.append(f'</div><div class="s-r">{board}</div></div>')
     h.append(details_html(d, r))
     return '<section class="season">' + "".join(h) + "</section>"
@@ -297,11 +301,20 @@ class CoachScreens:
                 buttons = ""
                 if sell:
                     if p.get("loan_from") and p["loan_from"] != cid:
-                        buttons = f'<div class="muted small">{esc(tr("st.loan_until"))}</div>'
+                        rf = tw.recall_fee(p)
+                        ok = rf <= s["budget"] + 1e-9
+                        buttons = (f'<div class="muted small">{esc(tr("st.loan_until"))}</div>'
+                                   + btn(esc(f'{tr("tw.loan_back")} · {eur(rf)}'), "tw_recall", p["id"], "sm", "" if ok else "disabled"))
+                    elif not tw.can_sell(p):
+                        buttons = f'<div class="small" style="color:{theme.RED}">{esc(tr("tw.inj_no_sale"))}</div>'
                     else:
+                        inj = tw_injured(p)
+                        off = None if inj else off
                         st = tr("tw.sell") + (f" {eur(off['fee'])}" if off else f" · {eur(tw.sale_fee(p))}")
                         buttons = ('<div class="row">' + btn(esc(st), "tw_sell", p["id"], "sm" + (" gold" if off else ""))
-                                   + btn(esc(tr("tw.loan_out")), "tw_loan_out", p["id"], "sm") + "</div>")
+                                   + ("" if inj else btn(esc(tr("tw.loan_out")), "tw_loan_out", p["id"], "sm")) + "</div>")
+                        if inj:
+                            buttons += f'<div class="muted small">{esc(tr("tw.inj_sale_tip", f=eur(tw.sale_fee(p))))}</div>'
                 rows.append(f'<div class="pl{" xi" if starter else ""}"><b class="ppos">{esc(p["pos"])}</b><div class="pl-m">'
                             f'<div class="{"b" if starter else ""}">{name}</div>'
                             f'<div class="muted small">{p["age"]} · {esc(tr("col.pot"))} {pot_html(p, pw)} · '
@@ -617,7 +630,10 @@ class CoachScreens:
                             f'<div class="muted small">{esc(y["pos"])} · 17 · OVR {y["ovr"]:.0f} · {esc(tr("col.pot"))} {pot_html(yp, pw)}</div>')
                 else:
                     info = f'<div class="b">{esc(tr("tw.academy"))}</div><div class="muted small">{esc(tr("tw.academy_line"))}</div>'
-                txt = tr("tw.bought") if y["done"] else tr("tw.buy")
+                    if y.get("active"):
+                        info += f'<div class="muted small">{esc(tr("tw.academy_active_tip"))}</div>'
+                txt = tr("tw.bought") if y["done"] else tr("tw.academy_active", n=y["active"]) if y.get("active") else tr("tw.buy")
+                ok = ok and not y.get("active")
                 out.append(f'<div class="pl"><div class="pl-m">{info}<div class="gold small">{esc(eur(y["price"]))}</div>'
                            + btn(esc(txt), "tw_youth", str(i), "sm" + (" btn-primary" if ok else ""), "" if ok else "disabled") + "</div></div>")
         return '<div class="blk mk">' + "".join(out) + "</div>"
@@ -644,8 +660,13 @@ class CoachScreens:
         away = [p for p in stars_mod.all_players(c.stars) if p.get("loan_from") == cid and p["club"] != cid]
         out.append(f'<div class="h2 mt">{esc(tr("tw.on_loan"))}</div>')
         if away:
-            out += [f'<p class="small">{esc(tr("tw.on_loan_row", n=p["name"], pos=p["pos"], o=f"{p['ovr']:.0f}", club=d.clubs[p["club"]]["name"], m=round(100 * p.get("loan_min", 0.5))))}</p>'
-                    for p in away]
+            tw, full = self._tw(), self._tw().squad_full()
+            for p in away:
+                rf = tw.recall_fee(p)
+                ok = rf <= c.coach["budget"] + 1e-9 and not full
+                out.append(f'<div class="pl"><div class="pl-m"><div class="small">{esc(tr("tw.on_loan_row", n=p["name"], pos=p["pos"], o=f"{p['ovr']:.0f}", club=d.clubs[p["club"]]["name"], m=round(100 * p.get("loan_min", 0.5))))}</div>'
+                           + btn(esc(f'{tr("tw.recall")} · {eur(rf)}'), "tw_recall", p["id"], "sm", "" if ok else "disabled")
+                           + f'<div class="muted small">{esc(tr("tw.recall_tip", f=eur(rf)))}</div></div></div>')
         else:
             out.append(f'<p class="muted">{esc(tr("end.none"))}</p>')
         out.append(f'<p class="muted small">{esc(tr("tw.loan_hint"))}</p>')
@@ -710,6 +731,9 @@ class CoachScreens:
 
     def a_tw_loan_offer(self, i):
         self._tw().accept_loan_offer(int(i))
+
+    def a_tw_recall(self, pid):
+        self._tw().recall(pid)
 
     def a_tw_hire(self, i):
         self._tw().hire_scout(int(i))
