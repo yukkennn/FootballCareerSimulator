@@ -8,11 +8,27 @@ os.environ["HOME"] = os.environ["USERPROFILE"] = home
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from game.web.app import WebApp
+from game.web.report import season_winners_html
+from game.i18n import tr
 
 def act(app, name, arg="", form=None):
     out = json.loads(app.act(name, arg, json.dumps(form or {})))
     assert "Error" not in (out.get("toast") or ""), out.get("toast")
     return out
+
+def check_winners(app, season, html):
+    winners = season["winners"]
+    headline = tr("report.winners")
+    block = season_winners_html(season, app.d)
+    assert headline in block and block in html
+    assert {"UCL", "UEL", "UECL"} <= winners["club"].keys()
+    assert season["league"] in winners["leagues"]
+    for code, expected_year in (("WC", 2030), ("EURO", 2028)):
+        if season["year"] + 1 == expected_year:
+            assert winners["national"][code] in app.d.countries
+        elif season["year"] + 1 < expected_year:
+            assert code not in winners["national"]
+    assert season_winners_html({}, app.d) == ""
 
 def run(lang):
     app = WebApp()
@@ -33,6 +49,7 @@ def run(lang):
     while app.career.status != "retired" and n < 40:
         out = act(app, "play")
         assert app.view == "report"
+        check_winners(app, app.career.seasons[-1], out["html"])
         if n == 6:
             assert out.get("auto"), "после сезона нет очереди автодневника"
             job = json.loads(app.auto_next()); assert job["key"].startswith("p:")
@@ -74,10 +91,12 @@ def run(lang):
     assert ("ДНЕВНИК" in exp or "DIARY" in exp), "дневники не попали в экспорт"
     act(app, "show_load")
     sid = app.career.id
+    winners = app.career.seasons[-1]["winners"]
     exp = act(app, "export_save", sid)["download"]["text"]
     act(app, "ask_delete", sid); act(app, "delete_save", sid)
     out = act(app, "import_save", exp); assert sid in out["html"], "импорт не появился в списке"
     act(app, "open_save", sid); assert app.view == "end"
+    assert app.career.seasons[-1]["winners"] == winners
     bad = json.loads(app.act("import_save", "{не json", "{}")); assert bad["toast"]
     print(lang, "ok:", len(app.career.seasons), "сезонов,", n, "периодов")
 
@@ -134,6 +153,7 @@ def run_coach(lang, seasons=6):
             act(app, "tw_done"); assert app.view == "mid"
         out = act(app, "mid_done", "", {"tactic": "balanced"})
         assert app.view == "creport", app.view
+        check_winners(app, app.career.coach["seasons"][-1], out["html"])
         ck = f"c:{len(app.career.coach['seasons']) - 1}"
         assert out.get("auto") and f'data-arg="{ck}"' in app.render(), "нет дневника тренерского сезона"
         if k == 0:

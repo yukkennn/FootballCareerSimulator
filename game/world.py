@@ -878,6 +878,27 @@ class World:
             season[c].append({"kind": "unl", "code": "UNL", "year": tyear, "games": inf["games"], "opp": inf["opp"], "info": inf})
 
     # ---------- клуб за сезон: все турниры ----------
+    def season_winners(self, res, lid):
+        """Победители завершившихся турниров до переходов между дивизионами."""
+        country = self.d.leagues[lid]["country"]
+        major_leagues = (self.d.top_league.get(c) for c in ("ENG", "ESP", "GER", "ITA", "FRA"))
+        tables = res["tables"]
+        leagues = {}
+        for key in dict.fromkeys((*major_leagues, self.d.top_league[country], lid)):
+            order = tables.get(key, {}).get("order")
+            if order:
+                leagues[key] = order[0]
+        cups = {code: res["cups"][(country, code)]["winner"]
+                for code in ("cup", "league_cup") if (country, code) in res["cups"]}
+        if country in res["supercups"]:
+            cups["supercup"] = res["supercups"][country]["winner"]
+        return {
+            "club": {code: res["cont"][code]["winner"] for code in CONT_ORDER if code in res["cont"]},
+            "national": {code: res["nat"][code]["winner"] for code in (*NAT_ORDER, "UNL") if code in res["nat"]},
+            "leagues": leagues,
+            "cups": cups,
+        }
+
     def club_comps(self, res, cid):
         """Турниры клуба за сезон с итогами (на уровне команды): лига, кубки, суперкубок, континентальные турниры."""
         d = self.d

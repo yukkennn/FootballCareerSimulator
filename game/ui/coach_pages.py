@@ -14,7 +14,7 @@ from .. import squad as squad_mod
 from . import theme
 from ..icons import qicon
 from .widgets import ClubCard, logo_label, flag_icon, flag_label, PitchWidget
-from .pages import label, panel, scroll, SortTable, cell, details_html, league_table_html
+from .pages import label, panel, scroll, SortTable, cell, details_html, league_table_html, season_winners_html
 
 def kind_text(kind):
     return tr("kind." + kind)
@@ -953,6 +953,7 @@ def coach_season_html(c, d, r):
     if r.get("ballon"):
         from .pages import ReportPage
         h.append(ReportPage.ballon_html(r["ballon"], d))
+    h.append(season_winners_html(r, d))
     # --- руководство
     a, b = r["anger_before"], r["anger_after"]
     h.append("</td><td width='45%' valign='top'>")

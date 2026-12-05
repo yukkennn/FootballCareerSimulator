@@ -10,7 +10,7 @@ from .. import stars as stars_mod
 from ..ui import theme
 from ..icons import svg
 from .parts import esc, btn, logo, club_card, kv, flag
-from .report import league_table_html, details_html, ballon_html
+from .report import league_table_html, details_html, ballon_html, season_winners_html
 
 POS_ORDER = ["GK", "CB", "LB", "RB", "CDM", "CM", "CAM", "LM", "RM", "LW", "RW", "CF", "ST"]
 # сортировка рынка: (ключ, номер столбца как в десктопной версии, по убыванию)
@@ -258,6 +258,7 @@ def coach_season_html(c, d, r):
     h.append(best_coach_html(r, d))
     if r.get("ballon"):
         h.append(f'<div class="blk"><div class="pad">{ballon_html(r["ballon"], d)}</div></div>')
+    h.append(season_winners_html(r, d))
     h.append(f'</div><div class="s-r">{board}</div></div>')
     h.append(details_html(d, r))
     return '<section class="season">' + "".join(h) + "</section>"

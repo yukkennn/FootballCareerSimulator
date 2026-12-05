@@ -536,6 +536,8 @@ T = {
  "bdo.coach_none": ("Ваших игроков нет среди 30 номинантов", "None of your players is among the 30 nominees"),
  "bdo.col_player": ("Игрок", "Player"), "bdo.col_pos": ("Позиция", "Position"),
  "report.honours": ("Трофеи и награды", "Trophies and awards"),
+ "report.winners": ("Победители турниров", "Competition winners"),
+ "report.winner": ("Победитель", "Winner"),
  "end.tab.comps": ("По турнирам", "By competition"),
  "end.sub_young": ("{name} завершил карьеру в {age} лет", "{name} retired at {age}"),
  "stage.R64": ("1/32 финала", "round of 64"), "stage.R128": ("1/64 финала", "round of 128"), "stage.R256": ("1/128 финала", "round of 256"),

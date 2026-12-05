@@ -14,7 +14,7 @@ from ..positions import POSITIONS, OUT_ATTRS, TYPICAL_HEIGHT, HEIGHT_MIN, HEIGHT
 from ..stars import gen_name
 from .. import stars as stars_mod
 from ..text import (money, trophy_name, stage, stars_text, event_text, short_trophy, intl_line, lang_name, club_result, nat_comp_name,
-                    nat_result, group_line, award_name, season_award_names, score_text, chronicle_text)
+                    nat_result, group_line, award_name, season_award_names, score_text, chronicle_text, season_winner_names)
 from . import theme
 from ..icons import qicon
 from .widgets import PlayerCard, OvrChart, ClubCard, logo_label, club_pixmap, flag_icon
@@ -469,6 +469,16 @@ def details_html(c, d, s):
     return ("<table width='100%' cellspacing='0' cellpadding='0' style='margin-top:6px;'><tr>"
             f"<td width='55%' valign='top'>{''.join(lg)}</td><td width='45%' valign='top'>{''.join(cups)}</td></tr></table>")
 
+def season_winners_html(s, d):
+    rows = [_row([(escape(competition), "left", None, False),
+                  (escape(winner), "left", theme.NATIONAL if national else theme.GOLD, True)])
+            for competition, winner, national in season_winner_names(s, d)]
+    if not rows:
+        return ""
+    head = _row([(tr(key), "left", theme.MUTED, True) for key in ("col.comp", "report.winner")])
+    title = f"<div style='margin:10px 12px 2px 12px; font-weight:700;'>{tr('report.winners')}</div>"
+    return title + _report_table([head, *rows], "2px 8px")
+
 class ReportPage(QWidget):
     done = Signal(); diary = Signal(str)
 
@@ -551,6 +561,7 @@ class ReportPage(QWidget):
             h.append(f"<div style='margin:3px 12px; color:{theme.AWARD}'>★ {escape(a)}</div>")
         if s.get("ballon"):
             h.append(ReportPage.ballon_html(s["ballon"], d))
+        h.append(season_winners_html(s, d))
         for e in s["events"]:
             h.append(f"<div style='margin:3px 12px; color:#e59b5a'>• {event_text(e)}</div>")
         if s.get("chronicle"):

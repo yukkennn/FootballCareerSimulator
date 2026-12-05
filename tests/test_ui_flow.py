@@ -44,6 +44,7 @@ def run(lang="ru", shots=False):
         n += 1
         w.on_play()
         assert isinstance(w.page, pages.ReportPage)
+        assert pages.tr("report.winners") in w.page.findChild(pages.QTextBrowser).toPlainText()
         if n in (1, 3, 5): snap(f"5_report_{n}")
         w.after_report()
         if w.career.status == "offers":
@@ -144,6 +145,7 @@ def run(lang="ru", shots=False):
             if k in (0, 3): snap(f"9b_coach_mid_{k}")
             w.page.done.emit(w.page.tactic.value() if w.page.tactic else "")       # вторая половина (или уволен посреди сезона)
             assert isinstance(w.page, coach_pages.CoachReportPage)
+            assert pages.tr("report.winners") in w.page.findChild(pages.QTextBrowser).toPlainText()
             if k in (0, 3): snap(f"9c_coach_report_{k}")
             w.after_coach_report()
             if w.career.status == "coach_offers":

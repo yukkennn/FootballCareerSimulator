@@ -13,6 +13,24 @@ def money(m):
 def trophy_name(t):
     return t["name_ru"] if i18n.LANG == "ru" else t["name_en"]
 
+def season_winner_names(season, d):
+    winners = season.get("winners") or {}
+    for code, cid in winners.get("club", {}).items():
+        yield lang_name(d.comps[code]), d.clubs[cid]["name"], False
+    for code, country in winners.get("national", {}).items():
+        yield lang_name(d.comps[code]), d.country_name(country, i18n.LANG), True
+    for lid, cid in winners.get("leagues", {}).items():
+        yield d.leagues[lid]["name"], d.clubs[cid]["name"], False
+    if winners.get("cups"):
+        cup_en, cup_ru, super_en, super_ru = d.cup_names(season["league_country"])
+        names = {
+            "cup": (cup_ru, cup_en),
+            "league_cup": ("Кубок английской лиги", "EFL Cup"),
+            "supercup": (super_ru, super_en),
+        }
+        for code, cid in winners["cups"].items():
+            yield names[code][i18n.LANG != "ru"], d.clubs[cid]["name"], False
+
 def stage(code):
     return tr("stage." + code)
 

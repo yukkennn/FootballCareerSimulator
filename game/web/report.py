@@ -3,7 +3,7 @@ from html import escape
 from .. import i18n
 from ..i18n import tr
 from ..text import (trophy_name, stage, event_text, intl_line, lang_name, club_result, nat_comp_name, nat_result, group_line,
-                    season_award_names, score_text, chronicle_text)
+                    season_award_names, score_text, chronicle_text, season_winner_names)
 from ..ui import theme
 from .parts import esc, flag
 
@@ -108,6 +108,14 @@ def ballon_html(b, d):
     head = ["#", tr("bdo.col_player"), tr("bdo.col_pos"), tr("col.go"), tr("col.a")]
     return f'<div class="ballon"><div class="gold b">{esc(tr("bdo.title", y=b["year"]))}</div>{_table(head, rows, "bdo")}{foot}</div>'
 
+def season_winners_html(s, d):
+    rows = [_tr([esc(competition), f'<b class="{"nat" if national else "gold"}">{esc(winner)}</b>'])
+            for competition, winner, national in season_winner_names(s, d)]
+    if not rows:
+        return ""
+    table = _table([esc(tr("col.comp")), esc(tr("report.winner"))], rows, "path")
+    return f'<div class="blk"><div class="bh">{esc(tr("report.winners"))}</div>{table}</div>'
+
 def season_html(c, d, s, open_details=False):
     gk = c.pos == "GK"
     h = []
@@ -169,6 +177,7 @@ def season_html(c, d, s, open_details=False):
     h.append(f'<div class="blk"><div class="bh">{esc(tr("report.honours"))}</div><div class="pad lines">{"".join(hon)}</div></div>')
     if s.get("ballon"):
         h.append(ballon_html(s["ballon"], d))
+    h.append(season_winners_html(s, d))
     ev = [f'<div class="ev">• {esc(event_text(e))}</div>' for e in s["events"]]
     ev += [f"<div>▸ {esc(chronicle_text(e, d))}</div>" for e in s.get("chronicle") or []]
     if ev:

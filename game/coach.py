@@ -348,6 +348,7 @@ class CoachCareer:
                "rank": rank, "n": n_real, "target": exp_rank, "kind": kind, "project": s["project"], "comps": [], "trophies": [],
                "awards": [], "events": [], "w": lg["result"]["w"], "d": lg["result"]["d"], "l": lg["result"]["l"],
                "rating": s["rating"], "tactics": [mid["tactic"], None if fired_mid else t2], "formation": s["formation"],
+               "winners": w.season_winners(res, lid),
                "mid": {k: mid[k] for k in ("rank", "n", "anger", "points", "fired", "table")}, "squad_events": sq_events}
         for x in comps:
             res_x = {k: v for k, v in x["result"].items() if k != "gtable"}

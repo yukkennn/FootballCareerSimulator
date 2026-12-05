@@ -190,7 +190,7 @@ class Career:
                "league_name": league["name"], "league_country": league["country"], "tier": league["tier"], "youth": youth,
                "loan": self.parent_id is not None, "ovr": ovr, "share": round(share, 2), "club_stars": w.stars(cid),
                "comps": [], "trophies": [], "awards": [], "events": [], "intl": None, "nat_comps": [], "ballon": None, "rating": None,
-               "captain": self.captain and not youth}
+               "captain": self.captain and not youth, "winners": w.season_winners(res, lid)}
         if inj_weeks >= 4:
             rec["events"].append({"t": "injury", "weeks": inj_weeks, "serious": inj_weeks >= 30})
 
