@@ -244,7 +244,7 @@ class Career:
             self.captain = True
             self._chron_pending.append({"k": "captain", "club": cid})
         if not youth:                                    # результаты матчей лиги и место после первого круга - только для истории сезона
-            rec["matches"] = w.club_matches(res, cid)
+            rec["matches"] = w.club_matches(res, cid, lid)
             half = res.get("half", {}).get(lid)
             if half and cid in half["order"]:
                 rec["mid_rank"] = half["order"].index(cid) + 1

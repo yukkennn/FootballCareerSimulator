@@ -255,9 +255,8 @@ class World:
         self._boost, self._tactics = {}, {}
         return res
 
-    def club_matches(self, res, cid):
+    def club_matches(self, res, cid, lid):
         """Матчи клуба в лиге за сезон: [[соперник, 1 дома / 0 в гостях, забито, пропущено, половина сезона], ...]."""
-        lid = self.club_league.get(cid)
         return [[g if h == cid else h, int(h == cid), x if h == cid else y, y if h == cid else x, hf]
                 for h, g, x, y, hf in res.get("mlog", {}).get(lid, []) if cid in (h, g)]
 

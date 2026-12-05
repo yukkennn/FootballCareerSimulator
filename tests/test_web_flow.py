@@ -10,6 +10,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from game.web.app import WebApp
 from game.web.report import season_winners_html
 from game.i18n import tr
+from game.career import Career
+from game.data import GameData
+
+def check_relegated_club_matches():
+    career = Career(GameData(), "Test Player", "ENG", "CM", seed=0)
+    career.player.age = 18
+    career.club_id = "eng-hull-city"
+    season = career.play_season()
+    assert season["league"] == "eng-premier-league"
+    assert career.world.club_league[career.club_id] == "eng-championship"
+    assert len(season["matches"]) == 38
 
 def act(app, name, arg="", form=None):
     out = json.loads(app.act(name, arg, json.dumps(form or {})))
@@ -178,6 +189,7 @@ def run_coach(lang, seasons=6):
 def tr_has(text):
     return bool(text) and ("Тренер" in text or "Coach" in text or "coach" in text)
 
+check_relegated_club_matches()
 for lang in ("ru", "en"):
     run(lang)
     run_coach(lang)
