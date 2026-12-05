@@ -375,9 +375,9 @@ def _cell(v, align="center", color=None, bold=False, width=None):
 # одинаковые ширины столбцов у всех таблиц отчёта (клуб и сборная, все сезоны): итоги стоят ровным столбцом
 REPORT_COLS = ("32%", "47%", "7%", "7%", "7%")
 
-def _row(cells):
+def _row(cells, widths=REPORT_COLS):
     """cells: [(значение, выравнивание, цвет, жирный)] -> строка таблицы отчёта с фиксированными ширинами столбцов."""
-    return "<tr>" + "".join(_cell(v, a, c, b, w) for (v, a, c, b), w in zip(cells, REPORT_COLS)) + "</tr>"
+    return "<tr>" + "".join(_cell(v, a, c, b, w) for (v, a, c, b), w in zip(cells, widths)) + "</tr>"
 
 def _report_table(rows, margin="6px 8px"):
     return f"<table width='100%' style='margin:{margin};' cellspacing='0'>" + "".join(rows) + "</table>"
@@ -486,7 +486,7 @@ def season_winners_html(s, d, expanded=False):
             mark = (f"<span style='background-color:#27384f; color:#d5e6fa; font-size:10px; font-weight:700'>"
                     f"&nbsp;{escape(federation)}&nbsp;</span>")
         return _row([(f"{mark} &nbsp;{escape(competition)}", "left", None, False),
-                     (escape(winner), "left", theme.NATIONAL if national else theme.GOLD, True)])
+                     (escape(winner), "left", theme.NATIONAL if national else theme.GOLD, True)], ("62%", "38%"))
 
     preview = [row(entry) for entry in rows if entry[0] in FEATURED_WINNERS]
     remaining = [row(entry) for entry in rows if entry[0] not in FEATURED_WINNERS]
