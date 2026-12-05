@@ -33,7 +33,7 @@ def check_winners(app, season, html):
     headline = tr("report.winners")
     block = season_winners_html(season, app.d)
     assert headline in block and block in html
-    preview, full = block.split("<details", 1)
+    preview, full = block.split('<details class="sub">', 1)
     assert '<span class="winner-federation">UEFA</span>' in preview and tr("report.all_winners") in full
     iso = app.d.countries[season["league_country"]]["iso2"].lower()
     assert f'assets/flags/{iso}.svg' in full

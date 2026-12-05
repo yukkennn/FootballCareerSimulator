@@ -35,11 +35,11 @@ function collectForm() {
   return f;
 }
 
-// на широком экране таблицы турниров и основа сразу раскрыты (как в десктопной версии), на телефоне - свёрнуты
+// На широком экране по умолчанию открываем только блоки с классом dopen.
 const wide = matchMedia("(min-width: 1000px)");
 function draw(html) {
   root.innerHTML = html;
-  if (wide.matches) root.querySelectorAll("details.sub, details.dopen").forEach((el) => { el.open = true; });
+  if (wide.matches) root.querySelectorAll("details.dopen").forEach((el) => { el.open = true; });
   if (root.querySelector("#ai-settings")) settingsFill();
 }
 

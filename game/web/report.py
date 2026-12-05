@@ -29,7 +29,7 @@ def league_table_html(x, d, me):
     r = x["result"]
     cap = tr("tbl.league_caption", r=r["rank"], n=r["n"], pts=r["pts"])
     head = ["#", tr("col.club"), tr("tbl.p"), f'{tr("tbl.w")}-{tr("tbl.d")}-{tr("tbl.l")}', tr("tbl.goals"), tr("tbl.pts")]
-    return (f'<details class="sub"><summary>{esc(lang_name(x))} · <span class="{"gold" if r["rank"] == 1 else "muted"}">{esc(cap)}</span></summary>'
+    return (f'<details class="sub dopen"><summary>{esc(lang_name(x))} · <span class="{"gold" if r["rank"] == 1 else "muted"}">{esc(cap)}</span></summary>'
             + _table(head, rows, "league") + "</details>")
 
 def _stage_table_html(x, d, me):
@@ -65,7 +65,7 @@ def cup_path_html(x, d, me):
         body += _table([tr("tbl.round"), tr("tbl.opponent"), tr("tbl.score"), ""], rows, "path")
     won = r.get("stage") == "W"
     res = esc(club_result(x, d))
-    return (f'<details class="sub"><summary>{esc(lang_name(x))} · <span class="{"gold" if won else "muted"}">{res}</span></summary>'
+    return (f'<details class="sub dopen"><summary>{esc(lang_name(x))} · <span class="{"gold" if won else "muted"}">{res}</span></summary>'
             + body + "</details>")
 
 def details_html(d, s):
