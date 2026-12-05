@@ -121,7 +121,7 @@ def season_winners_html(s, d):
             mark = flag(country, d)
         else:
             mark = f'<span class="winner-federation">{esc(federation)}</span>'
-        name = esc(d.country_name(winner, i18n.LANG)) if national else _club(d, winner)
+        name = flag(winner, d) + esc(d.country_name(winner, i18n.LANG)) if national else _club(d, winner)
         return _tr([f'{mark}{esc(competition)}',
                     f'<b class="{"nat" if national else "gold"}">{name}</b>'])
 

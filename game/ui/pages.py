@@ -483,17 +483,20 @@ def season_winners_html(s, d, expanded=False):
     rows = list(season_winner_names(s, d))
     if not rows:
         return ""
+    def flag(country):
+        icon = d.countries[country]["iso2"].lower()
+        url = QUrl.fromLocalFile(str(ROOT / "assets" / "flags" / f"{icon}.svg")).toString()
+        description = d.country_name(country, i18n.LANG)
+        return f"<img src='{escape(url)}' width='20' height='13' alt='{escape(description)}'>"
+
     def row(entry):
         _, competition, winner, national, country, federation = entry
         if country:
-            icon = d.countries[country]["iso2"].lower()
-            url = QUrl.fromLocalFile(str(ROOT / "assets" / "flags" / f"{icon}.svg")).toString()
-            description = d.country_name(country, i18n.LANG)
-            mark = f"<img src='{escape(url)}' width='20' height='13' alt='{escape(description)}'>"
+            mark = flag(country)
         else:
             mark = (f"<span style='background-color:#27384f; color:#d5e6fa; font-size:10px; font-weight:700'>"
                     f"&nbsp;{escape(federation)}&nbsp;</span>")
-        name = escape(d.country_name(winner, i18n.LANG)) if national else _club_name(d, winner)
+        name = f"{flag(winner)}&nbsp; {escape(d.country_name(winner, i18n.LANG))}" if national else _club_name(d, winner)
         return _row([(f"{mark} &nbsp;{escape(competition)}", "left", None, False),
                      (name, "left", theme.NATIONAL if national else theme.GOLD, True)], ("62%", "38%"))
 
