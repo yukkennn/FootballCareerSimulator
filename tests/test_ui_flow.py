@@ -44,7 +44,16 @@ def run(lang="ru", shots=False):
         n += 1
         w.on_play()
         assert isinstance(w.page, pages.ReportPage)
-        assert pages.tr("report.winners") in w.page.findChild(pages.QTextBrowser).toPlainText()
+        view = w.page.findChild(pages.QTextBrowser)
+        assert pages.tr("report.winners") in view.toPlainText()
+        if n == 1:
+            year = w.career.seasons[-1]["year"]
+            collapsed = view.toPlainText()
+            view.anchorClicked.emit(pages.QUrl(f"winners:{year}"))
+            assert len(view.toPlainText()) > len(collapsed)
+            assert pages.tr("report.fewer_winners") in view.toPlainText()
+            view.anchorClicked.emit(pages.QUrl(f"winners:{year}"))
+            assert view.toPlainText() == collapsed
         if n in (1, 3, 5): snap(f"5_report_{n}")
         w.after_report()
         if w.career.status == "offers":

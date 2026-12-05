@@ -3,7 +3,8 @@ from html import escape
 from .. import i18n
 from ..i18n import tr
 from ..text import (trophy_name, stage, event_text, intl_line, lang_name, club_result, nat_comp_name, nat_result, group_line,
-                    season_award_names, score_text, chronicle_text, season_winner_names)
+                    season_award_names, score_text, chronicle_text, season_winner_names, FEATURED_WINNERS,
+                    winner_region_label, short_trophy)
 from ..ui import theme
 from .parts import esc, flag
 
@@ -109,12 +110,28 @@ def ballon_html(b, d):
     return f'<div class="ballon"><div class="gold b">{esc(tr("bdo.title", y=b["year"]))}</div>{_table(head, rows, "bdo")}{foot}</div>'
 
 def season_winners_html(s, d):
-    rows = [_tr([esc(competition), f'<b class="{"nat" if national else "gold"}">{esc(winner)}</b>'])
-            for competition, winner, national in season_winner_names(s, d)]
+    rows = list(season_winner_names(s, d))
     if not rows:
         return ""
-    table = _table([esc(tr("col.comp")), esc(tr("report.winner"))], rows, "path")
-    return f'<div class="blk"><div class="bh">{esc(tr("report.winners"))}</div>{table}</div>'
+    def row(entry, compact=False):
+        code, competition, winner, national, country, region = entry
+        if country:
+            mark = flag(country, d)
+        else:
+            icon = (region or "world").lower()
+            description = esc(winner_region_label(region))
+            mark = f'<img class="flag winner-region" src="assets/flags/region-{esc(icon)}.svg" alt="{description}" title="{description}">'
+        label = short_trophy(code) if compact else competition
+        return _tr([f'{mark}<span title="{esc(competition)}">{esc(label)}</span>',
+                    f'<b class="{"nat" if national else "gold"}">{esc(winner)}</b>'])
+
+    preview = [row(entry, compact=True) for entry in rows if entry[0] in FEATURED_WINNERS]
+    remaining = [row(entry) for entry in rows if entry[0] not in FEATURED_WINNERS]
+    body = f'<table class="tbl path winner-rows"><tbody>{"".join(preview)}</tbody></table>' if preview else ""
+    if remaining:
+        body += (f'<details class="sub"><summary>{esc(tr("report.all_winners"))}</summary>'
+                 f'{_table([esc(tr("col.comp")), esc(tr("report.winner"))], remaining, "path winner-rows")}</details>')
+    return f'<div class="blk"><div class="bh">{esc(tr("report.winners"))}</div>{body}</div>'
 
 def season_html(c, d, s, open_details=False):
     gk = c.pos == "GK"

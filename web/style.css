@@ -169,6 +169,8 @@ input[type=range] { width: 100%; accent-color: var(--accent); height: 32px; }
 details.sub { border-top: 1px solid var(--line); }
 details.sub summary { padding: 10px 12px; cursor: pointer; font-weight: 600; font-size: 14px; }
 details.sub[open] summary { border-bottom: 1px solid var(--line); }
+.tbl.winner-rows td { padding-block: 3px; }
+.flag.winner-region { width: 1.55em; object-fit: contain; }
 .ballon { background: #2a2516; border: 1px solid #6b5a24; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
 .ballon .tbl td, .ballon .tbl th { border-color: #4a3f1f; }
 .ballon .tbl th:first-child, .ballon .tbl td:first-child { padding-left: 4px; }

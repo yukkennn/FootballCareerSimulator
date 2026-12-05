@@ -14,7 +14,7 @@ from .. import squad as squad_mod
 from . import theme
 from ..icons import qicon
 from .widgets import ClubCard, logo_label, flag_icon, flag_label, PitchWidget
-from .pages import label, panel, scroll, SortTable, cell, details_html, league_table_html, season_winners_html
+from .pages import label, panel, scroll, SortTable, cell, details_html, league_table_html, season_winners_html, set_season_report
 
 def kind_text(kind):
     return tr("kind." + kind)
@@ -915,7 +915,7 @@ def board_reason_text(key, r):
         return tr("board.cup", c=short_trophy(code), s=stage(st))
     return key
 
-def coach_season_html(c, d, r):
+def coach_season_html(c, d, r, expanded=False):
     h = [f"<body style='color:{theme.TEXT}; font-size:14px;'>"]
     lg = f"{r['league_name']} ({d.country_name(r['league_country'], i18n.LANG)})"
     h.append(f"<div style='margin-top:6px; padding:8px 12px; background:{theme.PANEL2}; border-radius:8px;'>"
@@ -953,7 +953,7 @@ def coach_season_html(c, d, r):
     if r.get("ballon"):
         from .pages import ReportPage
         h.append(ReportPage.ballon_html(r["ballon"], d))
-    h.append(season_winners_html(r, d))
+    h.append(season_winners_html(r, d, expanded))
     # --- руководство
     a, b = r["anger_before"], r["anger_after"]
     h.append("</td><td width='45%' valign='top'>")
@@ -987,7 +987,7 @@ class CoachReportPage(QWidget):
         root = QVBoxLayout(self); root.setContentsMargins(32, 24, 32, 24); root.setSpacing(12)
         root.addWidget(label(tr("creport.title", s=rec["season"]), "title"))
         view = QTextBrowser(); view.setOpenLinks(False); root.addWidget(view, 1)
-        view.setHtml(coach_season_html(career, data, rec))
+        set_season_report(view, lambda expanded: coach_season_html(career, data, rec, rec["year"] in expanded))
         row = QHBoxLayout()
         key = f"c:{len(career.coach['seasons']) - 1}"
         dz = QPushButton(f"{tr('web.diary_btn')} {rec['season']}"); dz.setIcon(qicon("book", theme.TEXT)); dz.clicked.connect(lambda: self.diary.emit(key)); row.addWidget(dz)

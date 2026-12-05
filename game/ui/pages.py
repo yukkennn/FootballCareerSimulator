@@ -1,7 +1,7 @@
 """Экраны приложения."""
 import random
 from html import escape
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, Signal, QUrl
 from PySide6.QtGui import QIcon, QColor
 from PySide6.QtWidgets import (QWidget, QFrame, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QHBoxLayout, QVBoxLayout,
                                QGridLayout, QButtonGroup, QRadioButton, QComboBox, QTableWidget, QTableWidgetItem, QHeaderView, QScrollArea,
@@ -14,7 +14,9 @@ from ..positions import POSITIONS, OUT_ATTRS, TYPICAL_HEIGHT, HEIGHT_MIN, HEIGHT
 from ..stars import gen_name
 from .. import stars as stars_mod
 from ..text import (money, trophy_name, stage, stars_text, event_text, short_trophy, intl_line, lang_name, club_result, nat_comp_name,
-                    nat_result, group_line, award_name, season_award_names, score_text, chronicle_text, season_winner_names)
+                    nat_result, group_line, award_name, season_award_names, score_text, chronicle_text, season_winner_names,
+                    FEATURED_WINNERS, winner_region_label)
+from ..paths import ROOT
 from . import theme
 from ..icons import qicon
 from .widgets import PlayerCard, OvrChart, ClubCard, logo_label, club_pixmap, flag_icon
@@ -469,15 +471,44 @@ def details_html(c, d, s):
     return ("<table width='100%' cellspacing='0' cellpadding='0' style='margin-top:6px;'><tr>"
             f"<td width='55%' valign='top'>{''.join(lg)}</td><td width='45%' valign='top'>{''.join(cups)}</td></tr></table>")
 
-def season_winners_html(s, d):
-    rows = [_row([(escape(competition), "left", None, False),
-                  (escape(winner), "left", theme.NATIONAL if national else theme.GOLD, True)])
-            for competition, winner, national in season_winner_names(s, d)]
+def season_winners_html(s, d, expanded=False):
+    rows = list(season_winner_names(s, d))
     if not rows:
         return ""
-    head = _row([(tr(key), "left", theme.MUTED, True) for key in ("col.comp", "report.winner")])
+    def row(entry, compact=False):
+        code, competition, winner, national, country, region = entry
+        icon = d.countries[country]["iso2"].lower() if country else f"region-{(region or 'world').lower()}"
+        url = QUrl.fromLocalFile(str(ROOT / "assets" / "flags" / f"{icon}.svg")).toString()
+        description = d.country_name(country, i18n.LANG) if country else winner_region_label(region)
+        mark = f"<img src='{escape(url)}' width='20' height='13' alt='{escape(description)}'>"
+        label = short_trophy(code) if compact else competition
+        return _row([(f"{mark} &nbsp;{escape(label)}", "left", None, False),
+                     (escape(winner), "left", theme.NATIONAL if national else theme.GOLD, True)])
+
+    preview = [row(entry, compact=True) for entry in rows if entry[0] in FEATURED_WINNERS]
+    remaining = [row(entry) for entry in rows if entry[0] not in FEATURED_WINNERS]
     title = f"<div style='margin:10px 12px 2px 12px; font-weight:700;'>{tr('report.winners')}</div>"
-    return title + _report_table([head, *rows], "2px 8px")
+    link = tr("report.fewer_winners" if expanded else "report.all_winners")
+    toggle = (f"<div style='margin:4px 12px;'><a href='winners:{s['year']}' "
+              f"style='color:{theme.ACCENT}'>{link}</a></div>") if remaining else ""
+    return title + (_report_table(preview, "2px 8px") if preview else "") + toggle + (
+        _report_table(remaining, "2px 8px") if expanded and remaining else "")
+
+def set_season_report(view, render):
+    expanded = set()
+    view.setHtml(render(expanded))
+
+    def toggle(url):
+        if url.scheme() != "winners":
+            return
+        year = int(url.path())
+        expanded.symmetric_difference_update({year})
+        scroll_bar = view.verticalScrollBar()
+        position = scroll_bar.value()
+        view.setHtml(render(expanded))
+        scroll_bar.setValue(position)
+
+    view.anchorClicked.connect(toggle)
 
 class ReportPage(QWidget):
     done = Signal(); diary = Signal(str)
@@ -488,7 +519,7 @@ class ReportPage(QWidget):
         a, b = recs[0]["season"], recs[-1]["season"]
         root.addWidget(label(tr("report.title1", a=a) if a == b else tr("report.title", a=a, b=b), "title"))
         view = QTextBrowser(); view.setOpenLinks(False); root.addWidget(view, 1)
-        view.setHtml(self._html(career, data, recs, reason))
+        set_season_report(view, lambda expanded: self._html(career, data, recs, reason, expanded))
         row = QHBoxLayout()
         for s in recs:
             key = f"p:{next(i for i, x in enumerate(career.seasons) if x is s)}"
@@ -499,7 +530,7 @@ class ReportPage(QWidget):
         root.addLayout(row)
 
     @staticmethod
-    def season_html(c, d, s):
+    def season_html(c, d, s, expanded=False):
         gk = c.pos == "GK"
         h = []
         lg = f"{s['league_name']} ({d.country_name(s['league_country'], i18n.LANG)})"
@@ -561,7 +592,7 @@ class ReportPage(QWidget):
             h.append(f"<div style='margin:3px 12px; color:{theme.AWARD}'>★ {escape(a)}</div>")
         if s.get("ballon"):
             h.append(ReportPage.ballon_html(s["ballon"], d))
-        h.append(season_winners_html(s, d))
+        h.append(season_winners_html(s, d, expanded))
         for e in s["events"]:
             h.append(f"<div style='margin:3px 12px; color:#e59b5a'>• {event_text(e)}</div>")
         if s.get("chronicle"):
@@ -611,12 +642,12 @@ class ReportPage(QWidget):
                 f"bordercolor='#6b5a24'><tr><td><div style='color:{theme.GOLD}; font-weight:700; margin-bottom:4px'>"
                 f"{tr('bdo.title', y=b['year'])}</div>" + "".join(rows) + foot + "</td></tr></table>")
 
-    def _html(self, c, d, recs, reason):
+    def _html(self, c, d, recs, reason, expanded):
         G, A, Ast, CS = 0, 0, 0, 0
         h = [f"<body style='color:{theme.TEXT}; font-size:14px;'>"]
         for s in recs:
             G += s["games"]; A += s["goals"]; Ast += s["assists"]; CS += s["cs"]
-            h.append(self.season_html(c, d, s))
+            h.append(self.season_html(c, d, s, s["year"] in expanded))
         if len(recs) > 1:
             tot = tr("report.stats_gk", g=G, c=CS) if c.pos == "GK" else tr("report.stats", g=G, a=A, s=Ast)
             h.append(f"<div style='margin-top:18px; padding:10px 12px; background:{theme.PANEL2}; border-radius:8px;'><b>{tr('report.total')}:</b> {tot}</div>")
