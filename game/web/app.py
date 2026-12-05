@@ -158,6 +158,8 @@ class WebApp(CoachScreens):
         try:
             self._take_form(form_json)
             getattr(self, "a_" + name)(arg)
+            if self.view in ("mid", "transfer") and name not in ("open_save", "settings_back"):
+                self.save()
         except Exception as e:                        # ошибка не должна ломать игру: показываем её и остаёмся на экране
             traceback.print_exc()
             self._out["toast"] = f"{type(e).__name__}: {e}"
@@ -581,6 +583,8 @@ class WebApp(CoachScreens):
         for i, o in enumerate(c.offers):
             cl = d.clubs[o["club"]]; lg = w.league_of(o["club"])
             tag = tr("offers.kind.loan") if o["kind"] == "loan" else tr("offers.kind.first") if o["kind"] == "first" else None
+            if o.get("parent_years"):
+                tag = tr("offers.kind.sign_loan", n=o["parent_years"], club=cur["name"])
             fee = tr("offers.free") if o["fee"] <= 0 and o["kind"] == "transfer" else (money(o["fee"]) if o["fee"] > 0 else "—")
             lines = [f"{tr('offers.fee')}: {fee}" if o["kind"] == "transfer" else "", tr("offers.years", n=o["years"]),
                      tr("offers.role", r=tr("role." + o["role"])), tr("offers.team", o=round(w.team_ovr(o["club"])))]
@@ -766,6 +770,15 @@ class WebApp(CoachScreens):
         except (KeyError, ValueError, TypeError, IndexError) as e:
             self._out["toast"] = f"{tr('load.broken')}: {type(e).__name__}: {e}"; return
         s = self.career.status
+        if s == "coaching":
+            pending = self.career._coach_pending
+            window = self.career.coach.get("window")
+            if window and (window["kind"] == "summer" or pending):
+                self.go("transfer", then="mid" if pending else "first_half")
+                return
+            if pending:
+                self.go("mid", mid=pending["mid"])
+                return
         {"academy_pick": lambda: self.go("academy"), "playing": lambda: self.go("career"), "offers": lambda: self.go("offers"),
          "retired": lambda: self.go("end", tab="summary"), "coach_retired": lambda: self.go("end", tab="coach"),
          "coach_offers": lambda: self.go("coach_offers"), "coaching": lambda: self.go("coach")}[s]()

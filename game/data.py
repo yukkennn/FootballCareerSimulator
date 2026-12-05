@@ -1,10 +1,21 @@
 """Загрузка статических данных (football.db + CSV) в память."""
-import csv, sqlite3
+import csv, sqlite3, unicodedata
 from .paths import ROOT, DB_PATH, DATA, LOGOS
 
 # звёзды как в EA FC: по OVR команды (те же пороги, что в recompute_stars.py)
 STAR_OVR = [(82, 5.0), (79, 4.5), (76, 4.0), (73, 3.5), (70, 3.0), (67, 2.5), (64, 2.0), (61, 1.5), (57, 1.0)]
 THRESHOLDS = [(2.5 * (o - 48), s) for o, s in STAR_OVR]     # в шкале силы клуба 0..100 (OVR = 48 + 0.4 * сила)
+
+def _coefficient_name(name):
+    name = unicodedata.normalize("NFKD", name.casefold())
+    plain = "".join(ch for ch in name if not unicodedata.combining(ch))
+    return "".join(word for word in plain.replace(".", " ").split() if word not in ("fc", "cf", "afc", "ssc", "ac"))
+
+COEFFICIENT_ALIASES = {
+    "Bayer Leverkusen": "ger-bayer-04-leverkusen", "Atlético Madrid": "esp-atletico-de-madrid",
+    "Roma": "ita-as-roma", "Fiorentina": "ita-acf-fiorentina", "Club Brugge": "bel-club-brugge-kv",
+    "Benfica": "por-sl-benfica", "Real Betis": "esp-real-betis-balompie", "Atalanta": "ita-atalanta-bc",
+}
 
 def stars_for(score):
     for t, s in THRESHOLDS:
@@ -39,12 +50,24 @@ class GameData:
         self.comps = {r["code"]: dict(r) for r in db.execute("SELECT code, name_en, name_ru, kind, confederation, tier, cycle_years, next_edition_year FROM competitions")}
         db.close()
         self.nat_strength, self.nat_fc = {}, {}
-        for r in csv.DictReader(open(DATA / "national_strength.csv", encoding="utf-8")):
-            self.nat_strength[r["fifa_code"]] = float(r["strength"])
-            self.nat_fc[r["fifa_code"]] = r.get("note", "").startswith("FC 27")
-        self.cups = {r["country"]: r for r in csv.DictReader(open(DATA / "domestic_cups.csv", encoding="utf-8"))}
+        with (DATA / "national_strength.csv").open(encoding="utf-8", newline="") as source:
+            for r in csv.DictReader(source):
+                self.nat_strength[r["fifa_code"]] = float(r["strength"])
+                self.nat_fc[r["fifa_code"]] = r.get("note", "").startswith("FC 27")
+        with (DATA / "domestic_cups.csv").open(encoding="utf-8", newline="") as source:
+            self.cups = {r["country"]: r for r in csv.DictReader(source)}
         ranked = sorted((c for c in self.countries.values() if c["coeff"] is not None and c["conf"] == "UEFA"), key=lambda c: -c["coeff"])
         self.uefa_rank = {c["code"]: i + 1 for i, c in enumerate(ranked)}
+        self.uefa_club_coeff = {}
+        coeff_path = DATA / "uefa_club_coefficients.csv"
+        if coeff_path.exists():
+            with coeff_path.open(encoding="utf-8", newline="") as source:
+                clubs_by_name = {(club["country"], _coefficient_name(club["name"])): cid for cid, club in self.clubs.items()}
+                for row in csv.DictReader(source):
+                    name = row["club_name"]
+                    cid = COEFFICIENT_ALIASES.get(name) or clubs_by_name.get((row["fifa_code"], _coefficient_name(name)))
+                    if cid in self.clubs and row["coefficient_5y"]:
+                        self.uefa_club_coeff[cid] = float(row["coefficient_5y"])
         by_country = {}
         for l in self.leagues.values():
             by_country.setdefault(l["country"], []).append(l)

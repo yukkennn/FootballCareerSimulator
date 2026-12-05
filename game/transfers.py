@@ -133,7 +133,6 @@ class TransferWindow:
             if salaries:
                 s["fin"]["spent"] += salaries
             s["budget_year"] = c.year
-            returned, left = self._end_loans()
             for p in squad_mod.squad(c):                           # за лето все восстановились
                 p["fit"] = 100.0
             # академия: если в составе мало игроков или нет нужной позиции - поднимаются свои воспитанники
@@ -141,6 +140,9 @@ class TransferWindow:
             academy = squad_mod.academy_fill(c, ab.get("bonus", 0.0) if ab.get("left", 0) > 0 else 0.0)
             if ab.get("left", 0) > 0:
                 ab["left"] -= 1
+        if kind == "summer":
+            loans = s.pop("expired_loans", {})
+            returned, left = loans.get(cid, [[], []])
         squad_mod.apply_to_world(c)
         squad_mod.refresh_mood(c)
         s["window"] = {"kind": kind, "year": c.year, "log": [], "start_ovr": round(self.rating(), 2),
@@ -151,22 +153,20 @@ class TransferWindow:
                        "scout_market": self._scout_market()}
         return self.w
 
-    def _end_loans(self):
-        """Конец сезона аренд: свои игроки возвращаются из аренды, чужие - в свои клубы. -> (вернулись, ушли)."""
+    def end_loans(self):
+        """Закончить истёкшие аренды во всём мире перед выбором нового клуба."""
         c, s = self.c, self.s
-        cid, back, gone = s["club"], [], []
+        notices = {}
         for p in stars_mod.all_players(c.stars):
             if p.get("loan_from") and p.get("loan_until", 0) <= c.year:
                 info = {"name": p["name"], "pos": p["pos"], "ovr": p["ovr"]}
-                if p["loan_from"] == cid:                          # наш игрок вернулся
-                    back.append(info)
-                elif p["club"] == cid:                             # арендованный уходит обратно
-                    gone.append(info)
-                # аренды прошлых клубов тренера тоже заканчиваются - игроки возвращаются в свои клубы
-                stars_mod.move(p, p["loan_from"], c.world); p["squad"] = p["loan_from"] == cid
+                parent, borrower = p["loan_from"], p["club"]
+                notices.setdefault(parent, [[], []])[0].append(info)
+                notices.setdefault(borrower, [[], []])[1].append(info)
+                stars_mod.move(p, parent, c.world); p["squad"] = parent == s["club"]
                 for k in ("loan_from", "loan_until", "loan_min"):
                     p.pop(k, None)
-        return back, gone
+        s["expired_loans"] = notices
 
     def _refuses(self, p, team):
         """Откажется ли игрок перейти: сильный игрок не хочет в клуб без еврокубков, звезда - в клуб заметно слабее своего."""

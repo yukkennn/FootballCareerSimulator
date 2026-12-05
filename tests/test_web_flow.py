@@ -166,12 +166,26 @@ def run_coach(lang, seasons=6):
         if win.get("scout_market") and not (app.career.coach.get("scouts")):
             act(app, "tw_hire", "0")
         act(app, "tw_formation", "4-3-3")
+        if k == 0:
+            sid = app.career.id
+            budget, scouts = app.career.coach["budget"], app.career.coach.get("scouts", [])
+            act(app, "open_save", sid)
+            assert app.view == "transfer" and app.career.coach["window"]["kind"] == "summer"
+            assert app.career.coach["budget"] == budget and app.career.coach.get("scouts", []) == scouts
         act(app, "tw_done")
         assert app.view == "mid", app.view
         if not app.ctx["mid"]["fired"]:
             act(app, "m_formation", "4-2-3-1"); act(app, "m_rotation", "none")
             act(app, "mid_winter", "", {"tactic": "defense"}); assert app.view == "transfer"
+            if k == 0:
+                mid = json.loads(json.dumps(app.career._coach_pending["mid"]))
+                act(app, "open_save", sid)
+                assert app.view == "transfer" and app.career.coach["window"]["kind"] == "winter"
+                assert app.career._coach_pending["mid"] == mid
             act(app, "tw_done"); assert app.view == "mid"
+        if k == 0:
+            act(app, "open_save", sid)
+            assert app.view == "mid" and app.career.coach.get("window") is None
         out = act(app, "mid_done", "", {"tactic": "balanced"})
         assert app.view == "creport", app.view
         check_winners(app, app.career.coach["seasons"][-1], out["html"])

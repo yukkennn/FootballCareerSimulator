@@ -3,7 +3,7 @@ from html import escape
 from .. import i18n
 from ..i18n import tr
 from ..text import (trophy_name, stage, event_text, intl_line, lang_name, club_result, nat_comp_name, nat_result, group_line,
-                    season_award_names, score_text, chronicle_text, season_winner_names, FEATURED_WINNERS)
+                    season_award_names, score_text, chronicle_text, season_winner_names, FEATURED_WINNERS, qualification_text)
 from ..ui import theme
 from .parts import esc, flag, logo
 
@@ -131,7 +131,9 @@ def season_winners_html(s, d):
     if remaining:
         body += (f'<details class="sub"><summary>{esc(tr("report.all_winners"))}</summary>'
                  f'{_table([esc(tr("col.comp")), esc(tr("report.winner"))], remaining, "path winner-rows")}</details>')
-    return f'<div class="blk"><div class="bh">{esc(tr("report.winners"))}</div>{body}</div>'
+    qualification = qualification_text(s, d)
+    entry = f'<div class="pad gold">{esc(qualification)}</div>' if qualification else ""
+    return f'<div class="blk"><div class="bh">{esc(tr("report.winners"))}</div>{body}{entry}</div>'
 
 def season_html(c, d, s, open_details=False):
     gk = c.pos == "GK"

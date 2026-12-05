@@ -56,7 +56,7 @@ class Career:
         self.captain_seasons = 0
         self._chron_pending = []             # события летописи между сезонами (переход, капитанство) -> в следующий сезон
         self.coach = None                    # тренерская карьера после завершения игровой (game/coach.py)
-        self._coach_pending = None           # сезон тренера между половинами (только в памяти, сохраняется по итогам сезона)
+        self._coach_pending = None           # данные сыгранной первой половины тренерского сезона
         self.mode = "player"                 # "player" - карьера игрока (потом можно стать тренером); "coach" - сразу тренер, без игровой карьеры
         self.academy_ids = self._academy_options()
 
@@ -190,7 +190,8 @@ class Career:
                "league_name": league["name"], "league_country": league["country"], "tier": league["tier"], "youth": youth,
                "loan": self.parent_id is not None, "ovr": ovr, "share": round(share, 2), "club_stars": w.stars(cid),
                "comps": [], "trophies": [], "awards": [], "events": [], "intl": None, "nat_comps": [], "ballon": None, "rating": None,
-               "captain": self.captain and not youth, "winners": w.season_winners(res, lid)}
+               "captain": self.captain and not youth, "winners": w.season_winners(res, lid),
+               "next_entry": res["next_entries"].get(cid)}
         if inj_weeks >= 4:
             rec["events"].append({"t": "injury", "weeks": inj_weeks, "serious": inj_weeks >= 30})
 
@@ -618,7 +619,10 @@ class Career:
             easy = sorted([x for x in cands if x[2] >= 3 and x[0] not in [o["club"] for o in offers]], key=lambda x: -x[1])[:5]
             if easy:
                 cid, _, gap = rng.choice(easy)
-                offers = offers[:4] + [self._offer(cid, "loan", 0.0, gap)]
+                loan = self._offer(cid, "loan", 0.0, gap)
+                if reason == "academy_end" or self.contract_left == 0:
+                    loan["parent_years"] = 3
+                offers = offers[:4] + [loan]
         offers.sort(key=lambda o: -w.score[o["club"]])
         return offers
 
@@ -645,6 +649,8 @@ class Career:
             if o["club"] != old:
                 self.captain = False                           # капитанская повязка остаётся в старом клубе
             if o["kind"] == "loan":
+                if o.get("parent_years") or self.contract_left == 0:
+                    self.contract_left = o.get("parent_years", 3)
                 self.parent_id = self.parent_id or self.club_id
                 self.transfers.append({"season": s, "from": old, "to": o["club"], "fee": 0.0, "type": "loan"})
                 self.club_id = o["club"]
@@ -728,7 +734,7 @@ class Career:
                 "academy_ids": self.academy_ids, "offers": self.offers, "offer_reason": self.offer_reason,
                 "seasons_in_period": self.seasons_in_period, "seasons_at_club": self.seasons_at_club, "last_share": self.last_share,
                 "serious_inj": self.serious_inj, "retire_reason": self.retire_reason, "can_stay": self.can_stay, "created": self.created,
-                "coach": self.coach, "mode": self.mode, "captain": self.captain, "captain_seasons": self.captain_seasons, "chron_pending": self._chron_pending,
+                "coach": self.coach, "coach_pending": self._coach_pending, "mode": self.mode, "captain": self.captain, "captain_seasons": self.captain_seasons, "chron_pending": self._chron_pending,
                 "rng": [st[0], list(st[1]), st[2]]}
 
     @classmethod
@@ -741,7 +747,7 @@ class Career:
             setattr(c, k, data[k])
         c.coach = data.get("coach")
         c.mode = data.get("mode", "player")
-        c._coach_pending = None
+        c._coach_pending = data.get("coach_pending")
         c.captain, c.captain_seasons = data.get("captain", False), data.get("captain_seasons", 0)
         c._chron_pending = data.get("chron_pending", [])
         c.rng = random.Random()
@@ -757,6 +763,9 @@ class Career:
             c.stars = stars_mod.new_pool(c.world, c.rng)
             for _ in range(max(0, data["year"] - START_YEAR)):
                 stars_mod.evolve(c.stars, c.world, c.rng)
+        if c.coach and "coach_pending" not in data:
+            from .transfers import TransferWindow
+            TransferWindow(c).end_loans()
         if c.status == "retired" and c.player.age < RETIRE_AGE and not c.retire_reason:
             c.retire_reason = "choice"
         return c

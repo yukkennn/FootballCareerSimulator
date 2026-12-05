@@ -227,10 +227,16 @@ class MainWindow(QMainWindow):
         """Трансферное окно; после каждой сделки экран перестраивается, «Готово» -> back()."""
         tw = self.career.coaching().window()
         tw.open(kind)
+        def finish_window():
+            if kind == "winter":
+                tw.close()
+            back()
         def refresh():
+            saves.save(self.career)
             p = coach_pages.TransferWindowPage(self.career, self.d, self.career.coach["window"]["start_ovr"])
+            p.changed.connect(lambda: saves.save(self.career))
             p.buy.connect(lambda i: (tw.buy(i), refresh())); p.sell.connect(lambda pid: (tw.sell(pid), refresh()))
-            p.youth.connect(lambda i: (tw.youth(i), refresh())); p.done.connect(back)
+            p.youth.connect(lambda i: (tw.youth(i), refresh())); p.done.connect(finish_window)
             p.formation.connect(lambda f: (self.career.coach.__setitem__("formation", f), refresh()))
             ops = {"loan_out": tw.loan_out, "loan_offer": tw.accept_loan_offer, "hire": tw.hire_scout, "fire": tw.fire_scout, "recall": tw.recall,
                    "refresh": lambda _x: None}                     # основа изменена вручную - экран перестраивается
@@ -244,7 +250,9 @@ class MainWindow(QMainWindow):
 
     def _show_mid(self, mid=None):
         mid = mid or self.career._coach_pending["mid"]
+        saves.save(self.career)
         p = coach_pages.MidSeasonPage(self.career, self.d, mid); p.done.connect(self.on_coach_second_half)
+        p.changed.connect(lambda: saves.save(self.career))
         p.winter.connect(self._winter_window); self._set(p)
 
     def _winter_window(self, tactic):
@@ -292,5 +300,14 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, tr("app.title"), f"{tr('load.broken')}\n{path}\n{type(e).__name__}: {e}")
             return
         s = self.career.status
+        if s == "coaching":
+            pending = self.career._coach_pending
+            window = self.career.coach.get("window")
+            if window and (window["kind"] == "summer" or pending):
+                self.show_transfer(window["kind"], self._show_mid if pending else self._coach_first_half)
+                return
+            if pending:
+                self._show_mid()
+                return
         {"academy_pick": self.show_academy, "playing": self.show_career, "offers": self.show_offers, "retired": self.show_end,
          "coach_offers": self.show_coach_offers, "coaching": self.show_coach, "coach_retired": self.show_end}[s]()

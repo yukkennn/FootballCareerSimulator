@@ -407,9 +407,11 @@ class CoachScreens:
     def p_tactic(self):
         t = self.last_form.get("tactic") or "balanced"
         self.ctx["tactic"] = t
-        if self.view == "transfer":                    # в трансферном окне выбор сразу запоминается (и для зимы)
+        checkpoint = self.view in ("transfer", "mid")
+        if checkpoint:
             self.career.coach["tactic"] = t
-        return {"html": {"#tactic_hint": esc(self._tactic_hint(t))}}
+            self.save()
+        return {"html": {"#tactic_hint": esc(self._tactic_hint(t))}, "save": checkpoint}
 
     def formation_select(self, act):
         c = self.career
@@ -748,6 +750,7 @@ class CoachScreens:
             mid = self.career.coaching().begin_season(self.career.coach["tactic"])
             self.go("mid", mid=mid)
         else:                                          # зимнее окно: обратно в середину сезона
+            self._tw().close()
             self.go("mid", mid=self.career._coach_pending["mid"])
 
     # --- середина сезона

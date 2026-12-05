@@ -276,6 +276,8 @@ class CoachCareer:
     def _euro_guess(self, cid):
         """Сыграет ли клуб в еврокубках (для новичков, которые не хотят в клуб без них): топ-4 высшей лиги по силе."""
         w = self.c.world
+        if w.previous_results is not None:
+            return cid in w.previous_results["entries"]
         lid = w.club_league[cid]
         return self.c.d.leagues[lid]["tier"] == 1 and self.expected(cid)[0] <= 4
 
@@ -348,7 +350,7 @@ class CoachCareer:
                "rank": rank, "n": n_real, "target": exp_rank, "kind": kind, "project": s["project"], "comps": [], "trophies": [],
                "awards": [], "events": [], "w": lg["result"]["w"], "d": lg["result"]["d"], "l": lg["result"]["l"],
                "rating": s["rating"], "tactics": [mid["tactic"], None if fired_mid else t2], "formation": s["formation"],
-               "winners": w.season_winners(res, lid),
+               "winners": w.season_winners(res, lid), "next_entry": res["next_entries"].get(cid),
                "mid": {k: mid[k] for k in ("rank", "n", "anger", "points", "fired", "table")}, "squad_events": sq_events}
         for x in comps:
             res_x = {k: v for k, v in x["result"].items() if k != "gtable"}
@@ -413,7 +415,7 @@ class CoachCareer:
             if my_rank == 1:
                 rec["awards"].append("best_coach"); s["awards"].append({"season": rec["season"], "code": "best_coach", "club": cid})
                 s["rep"] = round(min(100.0, s["rep"] + 4), 1)
-            s["euro"] = league["tier"] == 1 and rank <= 4 or any(x["code"] in CONT and x["result"].get("stage") == "W" for x in comps)
+            s["euro"] = bool(rec["next_entry"])
         # --- деньги сезона: сделки, призовые (придут в бюджет следующим летом)
         rec["matches"] = w.club_matches(res, cid, lid)                     # для дневника сезона (на экранах не показывается)
         rec["mid_rank"] = mid["rank"]
@@ -442,10 +444,11 @@ class CoachCareer:
         stars_mod.evolve(c.stars, w, rng)
         stars_mod.PROTECTED.clear()
         coaches_mod.evolve(c)
-        if not fired_mid:
-            squad_mod.apply_to_world(c)                                     # игроки постарели и выросли - сила клуба по новому составу
         c.player.age += 1
         c.year += 1
+        TransferWindow(c).end_loans()
+        if not fired_mid:
+            squad_mod.apply_to_world(c)                                     # рост состава и возврат аренд меняют силу клуба
         s["contract_left"] = max(0, s["contract_left"] - 1)
         sp = s["spells"][-1]; sp["seasons"] += 1; sp["to"] = c.year
         if fired_mid:

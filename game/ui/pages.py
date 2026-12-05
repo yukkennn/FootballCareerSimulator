@@ -15,7 +15,7 @@ from ..stars import gen_name
 from .. import stars as stars_mod
 from ..text import (money, trophy_name, stage, stars_text, event_text, short_trophy, intl_line, lang_name, club_result, nat_comp_name,
                     nat_result, group_line, award_name, season_award_names, score_text, chronicle_text, season_winner_names,
-                    FEATURED_WINNERS)
+                    FEATURED_WINNERS, qualification_text)
 from ..paths import ROOT
 from . import theme
 from ..icons import qicon
@@ -506,8 +506,10 @@ def season_winners_html(s, d, expanded=False):
     link = tr("report.fewer_winners" if expanded else "report.all_winners")
     toggle = (f"<div style='margin:4px 12px;'><a href='winners:{s['year']}' "
               f"style='color:{theme.ACCENT}'>{link}</a></div>") if remaining else ""
+    qualification = qualification_text(s, d)
+    entry = f"<div style='margin:4px 12px; color:{theme.GOLD}'>{escape(qualification)}</div>" if qualification else ""
     return title + (_report_table(preview, "2px 8px") if preview else "") + toggle + (
-        _report_table(remaining, "2px 8px") if expanded and remaining else "")
+        _report_table(remaining, "2px 8px") if expanded and remaining else "") + entry
 
 def set_season_report(view, render):
     expanded = set()
@@ -699,6 +701,8 @@ class OffersPage(QWidget):
             cl = data.clubs[o["club"]]; lg = w.league_of(o["club"])
             sub = f"{lg['name']} · {data.country_name(lg['country'], i18n.LANG)}"
             tag = tr("offers.kind.loan") if o["kind"] == "loan" else tr("offers.kind.first") if o["kind"] == "first" else None
+            if o.get("parent_years"):
+                tag = tr("offers.kind.sign_loan", n=o["parent_years"], club=cur["name"])
             fee = tr("offers.free") if o["fee"] <= 0 and o["kind"] == "transfer" else (money(o["fee"]) if o["fee"] > 0 else "—")
             lines = [f"{tr('offers.fee')}: {fee}" if o["kind"] == "transfer" else "", tr("offers.years", n=o["years"]),
                      tr("offers.role", r=tr("role." + o["role"])), tr("offers.team", o=round(w.team_ovr(o["club"])))]

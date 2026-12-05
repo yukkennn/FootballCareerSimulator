@@ -21,8 +21,13 @@ function toast(text) {
 // дать браузеру нарисовать индикатор загрузки до долгого расчёта (запасной таймер - для вкладки в фоне, где кадры не рисуются)
 const nextFrame = () => new Promise(r => { requestAnimationFrame(() => setTimeout(r, 0)); setTimeout(r, 100); });
 
+let saveSync = Promise.resolve();
 function syncfs(populate) {
-  return new Promise((res) => FS.syncfs(populate, (err) => { if (err) console.warn("syncfs", err); res(); }));
+  saveSync = saveSync.then(() => new Promise((res) => FS.syncfs(populate, (err) => {
+    if (err) console.warn("syncfs", err);
+    res();
+  })));
+  return saveSync;
 }
 
 // значения всех полей текущего экрана: {имя: значение}
@@ -154,6 +159,7 @@ function partial(name) {
   for (const [k, v] of Object.entries(res.set || {})) {
     const el = root.querySelector(`input[name="${k}"]`); if (el) el.value = v;
   }
+  if (res.save) syncfs(false);
 }
 
 async function download(d) {

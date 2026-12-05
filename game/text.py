@@ -27,14 +27,28 @@ def season_winner_names(season, d):
         league = d.leagues[lid]
         yield lid, league["name"], cid, False, league["country"], None
     if winners.get("cups"):
-        cup_en, cup_ru, super_en, super_ru = d.cup_names(season["league_country"])
+        country = season["league_country"]
+        cup_en, cup_ru, super_en, super_ru = d.cup_names(country)
         names = {
             "cup": (cup_ru, cup_en),
             "league_cup": ("Кубок английской лиги", "EFL Cup"),
-            "supercup": (super_ru, super_en),
+            "supercup": (super_ru or f"Суперкубок ({d.country_name(country, 'ru')})",
+                         super_en or f"{d.country_name(country, 'en')} Super Cup"),
         }
         for code, cid in winners["cups"].items():
-            yield code, names[code][i18n.LANG != "ru"], cid, False, season["league_country"], None
+            yield code, names[code][i18n.LANG != "ru"], cid, False, country, None
+
+def qualification_text(season, d):
+    entry = season.get("next_entry")
+    if not entry:
+        return ""
+    basis = tr("qualification." + entry["basis"], place=entry.get("place"),
+               holder=lang_name(d.comps[entry["holder"]]) if entry.get("holder") else "")
+    route = tr("qualification." + entry["route"])
+    if entry.get("stage"):
+        route = f"{route} ({stage(entry['stage'])})"
+    return tr("qualification.next", competition=lang_name(d.comps[entry["code"]]),
+              basis=basis, route=route)
 
 def stage(code):
     return tr("stage." + code)

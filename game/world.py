@@ -5,7 +5,9 @@
     {"g": [голы1, голы2], "et": дополнительное время?, "p": [пенальти1, пенальти2] | нет, "legs": [[1-й матч], [2-й матч]] | нет}
 """
 import math
+from collections import Counter, defaultdict
 from .data import stars_for
+from .euro_draw import draw_league_phase
 
 def poisson(rng, lam):
     if lam <= 0:
@@ -79,6 +81,9 @@ EURO_ACCESS = [
     (99, {("UCL", "champ"): [1], ("UECL", "qual"): [2, "cup"]}),
 ]
 UCL_LEAGUE_PATH = 2                # мест в ЛЧ через путь представителей лиг (остальные отборочные места - путь чемпионов)
+UEFA_CODES = ("UCL", "UEL", "UECL")
+UEFA_QUALIFYING = {"QPRE", "Q1", "Q2", "Q3", "QPO"}
+UEFA_EPS_SEED = 90
 LIB_SLOTS = {"BRA": 7, "ARG": 6, "COL": 3, "ECU": 3, "PAR": 3, "CHI": 2, "PER": 2, "URU": 2, "BOL": 2, "VEN": 2}
 SUD_SLOTS = {"BRA": 6, "ARG": 6, "COL": 3, "CHI": 3, "PER": 3, "ECU": 3, "URU": 3, "PAR": 2, "BOL": 2, "VEN": 1}
 # ЛЧ АФК (Элит): по реальной раскладке мест между ассоциациями (запад - Саудовская Аравия, ОАЭ, Катар; восток - Япония, Корея, Китай, Таиланд, Австралия)
@@ -86,6 +91,10 @@ ACLE_SLOTS = {"KSA": 4, "JPN": 3, "KOR": 3, "UAE": 3, "QAT": 3, "CHN": 2, "THA":
 # Кубок чемпионов КОНКАКАФ: только клубы Мексики и MLS (лиг Центральной Америки и Карибов в базе нет)
 CCC_SLOTS = {"MEX": 6, "USA": 6}
 CONT_ORDER = ["UCL", "UEL", "UECL", "USC", "LIB", "SUD", "ACLE", "CCC"]
+SUPERCUP_FINAL_FOUR = {"ESP", "ITA", "KSA", "TUR"}
+SUPERCUP_LEAGUE_RUNNER = {"ENG", "GER", "FRA", "NED", "BRA", "ARG", "KAZ", "JPN", "CHN", "THA"}
+SUPERCUP_WINTER = {"ESP", "ITA", "FRA", "KSA", "TUR"}
+SUPERCUP_PENALTIES = {"ENG", "GER", "ESP", "ITA", "COL", "BEL"}
 PEN_SCORES = [(5, 4), (4, 3), (4, 2), (3, 2), (5, 3), (3, 1), (6, 5), (7, 6), (4, 1), (8, 7), (2, 1)]
 PEN_W = [22, 20, 12, 12, 10, 6, 8, 4, 3, 2, 1]
 
@@ -106,6 +115,10 @@ class World:
         self.nat = dict(data.nat_strength)
         self.unl_div = self._unl_divisions()
         self.prev_uel_winner = None
+        self.previous_results = None
+        self.initial_qualification = self._initial_orders()
+        self.uefa_history = []
+        self.uefa_association_history = []
         self.hegemon = {}                  # лига -> {"club", "until" (последний сезон эпохи), "boost"}
         self.heg_last = {}                 # клуб -> последний сезон его эпохи гегемона
         self._form = {}                    # форма сезона: {клуб: добавка к силе}, разыгрывается в begin_season
@@ -168,35 +181,36 @@ class World:
         w, l = self.rng.choices(PEN_SCORES, weights=PEN_W)[0]
         return [w, l] if self.rng.random() < max(0.3, min(0.7, edge)) else [l, w]
 
-    def _finish(self, sc, la, lb, edge):
+    def _finish(self, sc, la, lb, edge, extra_time=True):
         """Ничья в основное время -> дополнительное время и, если нужно, пенальти. -> победила ли первая команда."""
         x, y = sc["g"]
         if x != y:
             return x > y
-        ex, ey = poisson(self.rng, la / 3), poisson(self.rng, lb / 3)
-        sc["g"] = [x + ex, y + ey]; sc["et"] = True
-        if sc.get("legs"):
-            sc["legs"][-1] = [sc["legs"][-1][0] + ex, sc["legs"][-1][1] + ey]
-        if ex != ey:
-            return ex > ey
+        if extra_time:
+            ex, ey = poisson(self.rng, la / 3), poisson(self.rng, lb / 3)
+            sc["g"] = [x + ex, y + ey]; sc["et"] = True
+            if sc.get("legs"):
+                sc["legs"][-1] = [sc["legs"][-1][0] + ex, sc["legs"][-1][1] + ey]
+            if ex != ey:
+                return ex > ey
         sc["p"] = self._pens(edge)
         return sc["p"][0] > sc["p"][1]
 
-    def _ko1(self, a, b, neutral=False):
+    def _ko1(self, a, b, neutral=False, extra_time=True):
         """Один матч на вылет (a - хозяин). -> (победитель, счёт с точки зрения a)."""
         la, lb = self._lam(a, b, neutral)
         sc = {"g": [poisson(self.rng, la), poisson(self.rng, lb)], "et": False}
-        win = self._finish(sc, la, lb, 0.5 + 0.004 * (self.eff(a) - self.eff(b)))
+        win = self._finish(sc, la, lb, 0.5 + 0.004 * (self.eff(a) - self.eff(b)), extra_time)
         return (a if win else b), sc
 
-    def _ko2(self, a, b):
+    def _ko2(self, a, b, extra_time=True):
         """Два матча (первый дома у a). -> (победитель, счёт с точки зрения a, с результатами матчей)."""
         la1, lb1 = self._lam(a, b)
         x1, y1 = poisson(self.rng, la1), poisson(self.rng, lb1)
         lb2, la2 = self._lam(b, a)
         x2, y2 = poisson(self.rng, la2), poisson(self.rng, lb2)
         sc = {"g": [x1 + x2, y1 + y2], "legs": [[x1, y1], [x2, y2]], "et": False}
-        win = self._finish(sc, la2, lb2, 0.5 + 0.004 * (self.eff(a) - self.eff(b)))
+        win = self._finish(sc, la2, lb2, 0.5 + 0.004 * (self.eff(a) - self.eff(b)), extra_time)
         return (a if win else b), sc
 
     @staticmethod
@@ -219,6 +233,7 @@ class World:
         self._form = {c: self.rng.gauss(0, FORM_SD) for c in self.score}       # удачный / провальный сезон каждого клуба
         res = {"year": year, "tables": {}, "cups": {}, "supercups": {}, "cont": {}, "nat": {}, "nat_season": {}, "lg_ovr": {},
                "half": {}, "_pending": {}}
+        self._supercups(res)
         for lid in self.league_clubs:
             if self.league_clubs[lid]:
                 st = self._league_start(lid)
@@ -231,6 +246,7 @@ class World:
     def finish_season(self, res, boost=None, tactics=None):
         """Вторая половина чемпионатов (тактика и прибавка тренера могли смениться), затем кубки, еврокубки, сборные."""
         self._boost, self._tactics = boost or {}, tactics or {}
+        self._supercups(res, winter=True)
         for lid, st in res.pop("_pending").items():
             self._league_play(st, 2)
             res["tables"][lid] = self._league_table(st, lid, final=True)
@@ -244,14 +260,11 @@ class World:
             res["cups"][(country, "cup")] = self._cup(ids)
             if country == "ENG":
                 res["cups"][(country, "league_cup")] = self._cup(ids)
-            if self.d.cup_names(country)[2]:
-                champ = res["tables"][top]["order"][0]
-                cw = res["cups"][(country, "cup")]
-                other = cw["winner"] if cw["winner"] != champ else cw["runner"]
-                w, sc = self._ko1(champ, other, neutral=True)
-                res["supercups"][country] = {"winner": w, "pair": (champ, other), "score": sc}
         self._continental(res)
         self._national(res)
+        res["uefa_association_points"] = self._uefa_association_points(res)
+        res["uefa_access"] = self._next_uefa_access(res["uefa_association_points"])
+        res["next_entries"] = self._continental_entries(res)
         self._boost, self._tactics = {}, {}
         return res
 
@@ -267,7 +280,8 @@ class World:
 
     def _league_start(self, lid):
         """Календарь лиги: каждая пара встречается rounds раз; матчи поделены на две половины сезона поровну для каждой команды."""
-        rng, ids = self.rng, self.league_clubs[lid]
+        ids = self.league_clubs[lid][:]
+        self.rng.shuffle(ids)
         rounds = self.d.leagues[lid]["rounds"]
         n = len(ids)
         matches = []
@@ -276,7 +290,9 @@ class World:
             for j in range(i + 1, n):
                 b = ids[j]
                 for r in range(rounds):
-                    swap = (r % 2 == 1) if rounds > 1 else (rng.random() < 0.5)
+                    # Круговая ориентация пар даёт каждому 9/10 дома в круге АПЛ.
+                    first_away = j - i > n // 2
+                    swap = first_away ^ bool(r % 2)
                     h, g = (b, a) if swap else (a, b)
                     if rounds % 2 == 0:
                         half = 1 if r < rounds // 2 else 2
@@ -352,40 +368,177 @@ class World:
         return {"winner": nxt[0], "runner": runner, "res": res}
 
     # ---------- континентальные турниры клубов ----------
-    def _uefa_tickets(self, res):
+    def _initial_orders(self):
+        return {lid: sorted(self.league_clubs[lid], key=self.base.get, reverse=True)
+                for lid in self.d.top_league.values()}
+
+    def _previous_domestic(self):
+        if self.previous_results is None:
+            return {"tables": {lid: {"order": order} for lid, order in self.initial_qualification.items()}, "cups": {}}
+        return {"tables": {lid: {"order": order} for lid, order in self.previous_results["orders"].items()},
+                "cups": {(country, "cup"): cup for country, cup in self.previous_results["cups"].items()},
+                "uefa_access": self.previous_results.get("uefa_access", {})}
+
+    def association_coefficient(self, country):
+        history = self.uefa_association_history[-5:]
+        initial = self.d.countries[country]["coeff"] or 0.0
+        return initial * (5 - len(history)) / 5 + sum(season.get(country, 0.0) for season in history)
+
+    def _next_uefa_access(self, season_points):
+        """Для базовых квот последний сыгранный сезон ещё не входит в пятилетний рейтинг."""
+        ordered = sorted(self.d.uefa_rank, key=lambda country: (-self.association_coefficient(country), self.d.uefa_rank[country]))
+        rank = {country: i for i, country in enumerate(ordered, 1)}
+        eps = sorted(season_points, key=lambda country: (-season_points[country], rank[country]))[:2]
+        return {"rank": rank, "eps": eps}
+
+    def _uefa_association_points(self, res):
+        """До деления суммируем результаты всех участников, включая выбывших в отборе."""
+        points = Counter()
+        participants = defaultdict(set)
+        for code, best, floor, per_round in (("UCL", 12, 6, 1.5), ("UEL", 6, 0, 1), ("UECL", 4, 0, 0.5)):
+            for cid, record in res["cont"].get(code, {}).get("res", {}).items():
+                country = self.league_of(cid)["country"]
+                if country not in self.d.uefa_rank:
+                    continue
+                participants[country].add(cid)
+                points[country] += record.get("lp_coefficient", 0)
+                if rank := record.get("lp_rank"):
+                    if code == "UECL" and rank > 8:
+                        points[country] += max(0, (25 - rank) / 8)
+                    else:
+                        points[country] += max(floor, best - (rank - 1) / 4)
+                for match in record.get("path", []):
+                    stage = match["stage"]
+                    score = match["score"]
+                    weight = 0.5 if stage in UEFA_QUALIFYING else 1
+                    points[country] += weight * sum(2 if a > b else 1 if a == b else 0
+                                                    for a, b in score.get("legs") or [score["g"]])
+                    if stage in ("R16", "QF", "SF", "F"):
+                        points[country] += per_round
+        return {country: math.floor(points[country] * 1000 / len(clubs)) / 1000 for country, clubs in participants.items()}
+
+    def uefa_coefficient(self, cid):
+        country = self.league_of(cid)["country"]
+        floor = 0.2 * self.association_coefficient(country)
+        initial = self.d.uefa_club_coeff.get(cid, 0.2 * (self.d.countries[country]["coeff"] or 0.0))
+        return max(floor, initial * max(0, 5 - len(self.uefa_history)) / 5
+                   + sum(year.get(cid, 0) for year in self.uefa_history))
+
+    def _supercups(self, res, winter=False):
+        if self.previous_results is None:
+            return
+        previous = self.previous_results
+        for country, cup in previous["cups"].items():
+            if country not in self.d.cups or not self.d.cup_names(country)[2] or (country in SUPERCUP_WINTER) != winter:
+                continue
+            order = previous["orders"][self.d.top_league[country]]
+            champ, winner, runner = order[0], cup["winner"], cup["runner"]
+            field = [champ, winner]
+            if country in SUPERCUP_FINAL_FOUR:
+                league_places = [c for c in order if c not in (winner, runner)]
+                if len(league_places) < 2:
+                    continue
+                if country == "TUR":
+                    field = self._turkish_supercup(order, winner, runner)
+                elif champ == winner:
+                    field = [winner, league_places[1], league_places[0], runner]
+                else:
+                    field = [league_places[0], runner, winner, league_places[1]]
+                if country == "KSA":
+                    self.rng.shuffle(field)
+            elif country in ("MEX", "COL") and country in previous.get("split_winners", {}):
+                first, second = previous["split_winners"][country]
+                field = [first, second if second != first else next(c for c in order if c != first)]
+            elif champ == winner:
+                field[1] = order[1] if country in SUPERCUP_LEAGUE_RUNNER else runner
+            if country == "COL":
+                field.sort(key=order.index, reverse=True)
+            elif country == "GER":
+                field.reverse()
+            res["supercups"][country] = self._short_supercup(
+                field, two_legs=country == "COL", neutral=country not in ("GER", "NED", "BEL"),
+                extra_time=country not in SUPERCUP_PENALTIES)
+        holders = previous["holders"]
+        if not winter and holders.get("UCL") and holders.get("UEL") and holders["UCL"] != holders["UEL"]:
+            res["cont"]["USC"] = self._short_supercup([holders["UCL"], holders["UEL"]], extra_time=False)
+
+    @staticmethod
+    def _turkish_supercup(order, cup_winner, cup_runner):
+        champion, runner_up, third, fourth = order[:4]
+        if {champion, runner_up} == {cup_winner, cup_runner}:
+            return [champion, fourth, runner_up, third]
+        if cup_runner == champion:
+            alternate = next(c for c in order if c not in (champion, runner_up, cup_winner))
+            return [champion, alternate, cup_winner, runner_up]
+        other_seed = runner_up if cup_winner == champion else cup_winner
+        alternate = next(c for c in order if c not in (champion, cup_runner, other_seed))
+        return [champion, cup_runner, other_seed, alternate]
+
+    def _short_supercup(self, field, two_legs=False, neutral=True, extra_time=True):
+        results = {}
+        finalists = list(field)
+        if len(field) == 4:
+            finalists = []
+            for a, b in zip(field[::2], field[1::2]):
+                winner, score = self._ko1(a, b, neutral=True, extra_time=extra_time)
+                self._rec_ko(results, a, b, winner, score, "SF", 1)
+                finalists.append(winner)
+        a, b = finalists
+        winner, score = (self._ko2(a, b, extra_time=extra_time) if two_legs
+                         else self._ko1(a, b, neutral=neutral, extra_time=extra_time))
+        self._rec_ko(results, a, b, winner, score, "F", 2 if two_legs else 1)
+        results[winner]["stage"] = "W"
+        return {"winner": winner, "field": field, "res": results}
+
+    def _uefa_tickets(self, res, holders=None):
         """Путёвки в еврокубки по месту страны в рейтинге UEFA (EURO_ACCESS).
         -> {(турнир, "direct"/"champ"/"league"/"qual"): [(посев, клуб)]}; посев - чем меньше, тем выше."""
         out = {}
+        access = res.get("uefa_access") or {}
+        ranks = access.get("rank", self.d.uefa_rank)
+        bonus_countries = set(access.get("eps", ()))
+        holders = holders or {}
         for country, top in self.d.top_league.items():
-            if self.d.countries[country]["conf"] != "UEFA" or country not in self.d.uefa_rank:
+            if self.d.countries[country]["conf"] != "UEFA" or country not in ranks:
                 continue
-            rank = self.d.uefa_rank[country]
-            order = [c for c in res["tables"][top]["order"] if not self.d.clubs[c]["reserve"]]
+            rank = ranks[country]
+            order = [c for c in res["tables"].get(top, {}).get("order", []) if not self.d.clubs[c]["reserve"]]
             if not order:
                 continue
             acc = next(s for s in EURO_ACCESS if rank <= s[0])[1]
             used = set()
-            for (comp, path), places in acc.items():
-                for pl in places:
-                    if pl == "cup":
-                        continue
-                    if pl <= len(order) and order[pl - 1] not in used:
-                        used.add(order[pl - 1])
-                        out.setdefault((comp, path), []).append((rank * 100 + pl, order[pl - 1]))
-            # обладатель кубка; если он уже попал в еврокубки через чемпионат, путёвка уходит следующему клубу таблицы
             cw = res["cups"].get((country, "cup"), {}).get("winner")
-            for (comp, path), places in acc.items():
-                if "cup" in places:
-                    c = cw if cw in order and cw not in used else next((x for x in order if x not in used), None)
+            slots = list(acc.items())
+            if country in bonus_countries:
+                direct = ("UCL", "direct")
+                slots = [(direct, [*acc.get(direct, []), "eps"]), *((k, v) for k, v in slots if k != direct)]
+            for (comp, path), places in slots:
+                for pl in places:
+                    if pl == "eps":
+                        # Титулодержатели ЛЧ и ЛЕ уже имеют отдельную прямую путёвку.
+                        used.update(cid for cid in (holders.get("UCL"), holders.get("UEL")) if cid and (cid in order or cid == cw))
+                        start, c, seed = 0, None, UEFA_EPS_SEED
+                    elif pl == "cup":
+                        start = 0
+                        c = cw if cw in self.club_league and cw not in used else None
+                        seed = 50
+                    else:
+                        start = pl - 1
+                        c = None
+                        seed = pl
+                    c = c or next((x for x in order[start:] if x not in used), None)
                     if c:
                         used.add(c)
-                        out.setdefault((comp, path), []).append((rank * 100 + 50, c))
+                        route = "league" if path == "champ" and c != order[0] else path
+                        out.setdefault((comp, route), []).append((rank * 100 + seed, c))
         return out
 
-    def _qual_rounds(self, cands, target, names, pre):
+    def _qual_rounds(self, cands, target, names, pre, preview=False):
         """Отборочные раунды на вылет (по два матча). cands: [(посев, клуб)], чем меньше посев, тем позже клуб вступает
         (сильные пропускают первые раунды). -> (прошедшие, [(раунд, проигравшие)])."""
         alive = [c for _, c in sorted(cands)]
+        if target > 0 and len(alive) > target * 2 ** len(names):
+            names = ["QPRE", *names]
         R = len(names)
         out = []
         for j, name in enumerate(names):
@@ -408,22 +561,30 @@ class World:
                 break
             play = alive[len(alive) - 2 * m:]                     # слабейшие по посеву играют, остальные ждут следующего раунда
             hi, lo = play[:m], play[m:]
-            self.rng.shuffle(lo)
+            if not preview:
+                self.rng.shuffle(lo)
             winners, losers = [], []
             for h, l in zip(hi, lo):
-                w, sc = self._ko2(l, h)                             # первый матч дома у слабейшего по посеву
-                self._rec_ko(pre, l, h, w, sc, name, 2)
+                if preview:
+                    # Только очерёдность вступления: выбывшие из старшего турнира получают отдельный посев.
+                    pre.setdefault(h, {"entry_stage": name})
+                    pre.setdefault(l, {"entry_stage": name})
+                    w = h
+                else:
+                    w, sc = self._ko2(l, h)                         # первый матч дома у слабейшего по посеву
+                    self._rec_ko(pre, l, h, w, sc, name, 2)
                 winners.append(w); losers.append(h if w == l else l)
             keep = set(alive[:len(alive) - 2 * m]) | set(winners)
             alive = [c for c in alive if c in keep]
             out.append((name, losers))
         return alive, out
 
-    def _uefa_fields(self, res):
+    def _uefa_fields(self, res, holders, preview=False):
         """Составы ЛЧ, ЛЕ и ЛК на общий этап после отборочных раундов. Проигравший в отборе ЛЧ продолжает в ЛЕ или ЛК,
         проигравший в отборе ЛЕ - в ЛК, а проигравший в отборе ЛК выбывает из еврокубков совсем.
         -> ({турнир: состав общего этапа}, {турнир: {клуб: итог отбора}})."""
-        tk = self._uefa_tickets(res)
+        tk = self._uefa_tickets(res, holders)
+        ranks = (res.get("uefa_access") or {}).get("rank", self.d.uefa_rank)
         pre = {"UCL": {}, "UEL": {}, "UECL": {}}
         used = set()
 
@@ -436,38 +597,43 @@ class World:
         DROP = -1000                                              # выбывшие из турнира выше вступают в отбор позже всех
         # Лига чемпионов
         direct = take(tk.get(("UCL", "direct"), []))
-        if self.prev_uel_winner and self.prev_uel_winner in self.club_league and self.prev_uel_winner not in used:
-            if self.d.leagues[self.club_league[self.prev_uel_winner]]["tier"] == 1:
-                direct = [(0, self.prev_uel_winner)] + direct; used.add(self.prev_uel_winner)
+        for holder in (holders.get("UCL"), holders.get("UEL")):
+            if holder in self.club_league and holder not in used:
+                direct = [(0, holder)] + direct
+                used.add(holder)
         lp = take(tk.get(("UCL", "league"), []))
         ch = take(tk.get(("UCL", "champ"), []))
         t_lp = min(UCL_LEAGUE_PATH, len(lp))
         t_ch = max(0, 36 - len(direct) - t_lp)
-        q_lp, r_lp = self._qual_rounds(lp, t_lp, ["Q2", "Q3", "QPO"], pre["UCL"])
-        q_ch, r_ch = self._qual_rounds(ch, t_ch, ["Q1", "Q2", "Q3", "QPO"], pre["UCL"])
+        q_lp, r_lp = self._qual_rounds(lp, t_lp, ["Q2", "Q3", "QPO"], pre["UCL"], preview)
+        q_ch, r_ch = self._qual_rounds(ch, t_ch, ["Q1", "Q2", "Q3", "QPO"], pre["UCL"], preview)
         ucl = [c for _, c in direct] + q_lp + q_ch
         uel_direct, uel_drop, uecl_drop = [], [], []
         for rounds in (r_lp, r_ch):
             for name, losers in rounds:
                 if name == "QPO":
                     uel_direct += losers
-                elif name == "Q1":
-                    uecl_drop += [(DROP + self.d.uefa_rank.get(self.d.clubs[c]["country"], 99), c) for c in losers]
+                elif name in ("QPRE", "Q1"):
+                    uecl_drop += [(DROP + ranks.get(self.league_of(c)["country"], 99), c) for c in losers]
                 else:
-                    uel_drop += [(DROP + (0 if name == "Q3" else 100) + self.d.uefa_rank.get(self.d.clubs[c]["country"], 99), c) for c in losers]
+                    uel_drop += [(DROP + (0 if name == "Q3" else 100) + ranks.get(self.league_of(c)["country"], 99), c) for c in losers]
         # Лига Европы
         d2 = [c for _, c in take(tk.get(("UEL", "direct"), []))] + uel_direct
-        q2, r2 = self._qual_rounds(take(tk.get(("UEL", "qual"), [])) + uel_drop, max(0, 36 - len(d2)), ["Q1", "Q2", "Q3", "QPO"], pre["UEL"])
+        holder = holders.get("UECL")
+        if holder in self.club_league and holder not in used:
+            d2.insert(0, holder)
+            used.add(holder)
+        q2, r2 = self._qual_rounds(take(tk.get(("UEL", "qual"), [])) + uel_drop, max(0, 36 - len(d2)), ["Q1", "Q2", "Q3", "QPO"], pre["UEL"], preview)
         uel = d2 + q2
         uecl_direct = []
         for name, losers in r2:
             if name == "QPO":
                 uecl_direct += losers
             else:
-                uecl_drop += [(DROP + (0 if name == "Q3" else 100) + self.d.uefa_rank.get(self.d.clubs[c]["country"], 99), c) for c in losers]
+                uecl_drop += [(DROP + (0 if name == "Q3" else 100) + ranks.get(self.league_of(c)["country"], 99), c) for c in losers]
         # Лига конференций: проигравшие в её отборе выбывают
         d3 = [c for _, c in take(tk.get(("UECL", "direct"), []))] + uecl_direct
-        q3, _ = self._qual_rounds(take(tk.get(("UECL", "qual"), [])) + uecl_drop, max(0, 36 - len(d3)), ["Q1", "Q2", "Q3", "QPO"], pre["UECL"])
+        q3, _ = self._qual_rounds(take(tk.get(("UECL", "qual"), [])) + uecl_drop, max(0, 36 - len(d3)), ["Q1", "Q2", "Q3", "QPO"], pre["UECL"], preview)
         uecl = d3 + q3
         return {"UCL": ucl, "UEL": uel, "UECL": uecl}, pre
 
@@ -487,35 +653,67 @@ class World:
                 f2 += [c for c in order if c not in pick][:slots2.get(country, 0)]
         return f1, f2
 
+    def _continental_entries(self, res):
+        entries = {}
+        holders = {code: comp["winner"] for code, comp in res["cont"].items()}
+        for (code, route), clubs in self._uefa_tickets(res, holders).items():
+            for seed, cid in clubs:
+                country = self.league_of(cid)["country"]
+                via_cup = seed % 100 == 50 and res["cups"].get((country, "cup"), {}).get("winner") == cid
+                order = res["tables"][self.d.top_league[country]]["order"]
+                entries[cid] = {"code": code, "route": "league_path" if route == "league" else route,
+                                "basis": "eps" if seed % 100 == UEFA_EPS_SEED else "cup" if via_cup else "league",
+                                "place": order.index(cid) + 1 if cid in order else None}
+        for earned, target in (("UCL", "UCL"), ("UEL", "UCL"), ("UECL", "UEL")):
+            cid = holders.get(earned)
+            current = entries.get(cid, {})
+            qualified = (target == "UEL" and current.get("code") == "UCL"
+                         or current.get("route") == "direct" and current.get("code") == target)
+            if cid and not qualified:
+                entries[cid] = {"code": target, "route": "direct", "basis": "holder", "holder": earned}
+        _, qualifying = self._uefa_fields(res, holders, preview=True)
+        for cid, entry in entries.items():
+            if entry["route"] != "direct":
+                stage = qualifying[entry["code"]].get(cid, {}).get("entry_stage")
+                if stage:
+                    entry["stage"] = stage
+                else:
+                    entry["route"] = "direct"
+        lib, sud = self._region_fields(res, LIB_SLOTS, SUD_SLOTS)
+        acl, _ = self._region_fields(res, ACLE_SLOTS)
+        ccc, _ = self._region_fields(res, CCC_SLOTS)
+        for code, field in (("LIB", lib), ("SUD", sud), ("ACLE", acl), ("CCC", ccc)):
+            for cid in field:
+                country = self.league_of(cid)["country"]
+                order = res["tables"][self.d.top_league[country]]["order"]
+                cup = res["cups"].get((country, "cup"), {}).get("winner") == cid
+                entries[cid] = {"code": code, "route": "regional", "basis": "cup" if cup else "league",
+                                "place": order.index(cid) + 1 if cid in order else None}
+        return entries
+
     def _continental(self, res):
-        fields, pre = self._uefa_fields(res)
+        domestic = self._previous_domestic()
+        holders = self.previous_results["holders"] if self.previous_results else {"UEL": self.prev_uel_winner}
+        fields, pre = self._uefa_fields(domestic, holders)
         for key in ("UCL", "UEL", "UECL"):
-            r = self._cont_comp(fields[key], pre=pre[key])
+            r = self._cont_comp(fields[key], pre=pre[key], uefa=key, holder=holders.get("UCL"))
             if r:
                 res["cont"][key] = r
-        if "UCL" in res["cont"] and "UEL" in res["cont"]:
-            a, b = res["cont"]["UCL"]["winner"], res["cont"]["UEL"]["winner"]
-            if a != b:
-                w, sc = self._ko1(a, b, neutral=True)
-                rr = {}
-                self._rec_ko(rr, a, b, w, sc, "F", 1)
-                rr[w]["stage"] = "W"
-                res["cont"]["USC"] = {"winner": w, "res": rr, "field": [a, b]}
-        lib, sud = self._region_fields(res, LIB_SLOTS, SUD_SLOTS)
+        lib, sud = self._region_fields(domestic, LIB_SLOTS, SUD_SLOTS)
         for key, field in (("LIB", lib), ("SUD", sud)):
             r = self._cont_comp(field, groups=True)
             if r:
                 res["cont"][key] = r
-        acl, _ = self._region_fields(res, ACLE_SLOTS)
+        acl, _ = self._region_fields(domestic, ACLE_SLOTS)
         r = self._cont_comp(acl)
         if r:
             res["cont"]["ACLE"] = r
-        ccc, _ = self._region_fields(res, CCC_SLOTS)
+        ccc, _ = self._region_fields(domestic, CCC_SLOTS)
         r = self._cont_comp(ccc)
         if r:
             res["cont"]["CCC"] = r
 
-    def _cont_comp(self, teams, groups=False, pre=None):
+    def _cont_comp(self, teams, groups=False, pre=None, uefa=None, holder=None):
         """pre - итоги отборочных раундов: {клуб: ...}; прошедшие отбор продолжают с ними, выбывшие остаются в итогах турнира."""
         rng, n = self.rng, len(teams)
         if n < 8:
@@ -553,22 +751,37 @@ class World:
                 firsts.append(order[0]); seconds.append(order[1])
             ko = firsts + seconds          # 1-е место группы i играет со 2-м местом другой группы
         else:
-            rounds = 8 if n >= 24 else 6
             pts, gd = {t: 0 for t in teams}, {t: 0 for t in teams}
-            for _ in range(rounds):
-                order = teams[:]; rng.shuffle(order)
-                for i in range(0, len(order) - 1, 2):
-                    a, b = order[i], order[i + 1]
-                    la, lb = self._lam(a, b)
-                    x, y = poisson(rng, la), poisson(rng, lb)
-                    gd[a] += x - y; gd[b] += y - x; res[a]["games"] += 1; res[b]["games"] += 1
-                    if x > y: pts[a] += 3
-                    elif x < y: pts[b] += 3
-                    else: pts[a] += 1; pts[b] += 1
+            coefficient = Counter()
+            if uefa and n == 36:
+                association = {c: self.league_of(c)["country"] for c in teams}
+                ranked = sorted(teams, key=lambda c: (uefa == "UCL" and c == holder, self.uefa_coefficient(c)), reverse=True)
+                fixtures = draw_league_phase(rng, ranked, association, conference=uefa == "UECL")
+            else:
+                fixtures = []
+                for _ in range(6 if uefa == "UECL" or n < 24 else 8):
+                    order = teams[:]
+                    rng.shuffle(order)
+                    fixtures.extend(zip(order[::2], order[1::2]))
+            for a, b in fixtures:
+                la, lb = self._lam(a, b)
+                x, y = poisson(rng, la), poisson(rng, lb)
+                gd[a] += x - y; gd[b] += y - x; res[a]["games"] += 1; res[b]["games"] += 1
+                if x > y:
+                    pts[a] += 3
+                    coefficient[a] += 2
+                elif x < y:
+                    pts[b] += 3
+                    coefficient[b] += 2
+                else:
+                    pts[a] += 1; pts[b] += 1
+                    coefficient[a] += 1; coefficient[b] += 1
             rank = sorted(teams, key=lambda t: (pts[t], gd[t], rng.random()), reverse=True)
             lp_table = [[t, pts[t], gd[t]] for t in rank]                     # общий этап: клуб, очки, разница мячей
             for i, t in enumerate(rank, 1):
                 res[t].update(stage="LP", lp_rank=i, lp_pts=pts[t], lp_n=n)
+                if uefa:
+                    res[t]["lp_coefficient"] = coefficient[t]
             if n >= 24:
                 direct, po = rank[:8], rank[8:24]
                 winners = []
@@ -920,12 +1133,10 @@ class World:
                 out.append({"code": key, "name_en": en, "name_ru": ru, "team_games": cr["res"][cid]["games"], "opp": lavg - 2,
                             "result": cr["res"][cid]})
         sc = res["supercups"].get(country)
-        if sc and cid in sc["pair"]:
-            a, b = sc["pair"]
-            vs = b if cid == a else a
-            out.append({"code": "supercup", "name_en": sc_en, "name_ru": sc_ru, "team_games": 1, "opp": self.team_ovr(vs),
-                        "result": {"stage": "W" if sc["winner"] == cid else "F", "vs": vs, "won": sc["winner"] == cid,
-                                   "score": sc["score"] if cid == a else flip(sc["score"])}})
+        if sc and cid in sc["res"]:
+            result = sc["res"][cid]
+            out.append({"code": "supercup", "name_en": sc_en, "name_ru": sc_ru, "team_games": result["games"],
+                        "opp": self.team_ovr(result["vs"]), "result": result})
         for code in CONT_ORDER:
             e = res["cont"].get(code)
             if e and cid in e["res"]:
@@ -939,6 +1150,24 @@ class World:
     # ---------- конец сезона: переходы между дивизионами, дрейф силы ----------
     def advance(self, res):
         rng = self.rng
+        orders = {lid: res["tables"][lid]["order"] for lid in self.d.top_league.values() if lid in res["tables"]}
+        self.previous_results = {
+            "orders": orders,
+            "cups": {country: {k: cup[k] for k in ("winner", "runner")}
+                     for (country, code), cup in res["cups"].items() if code == "cup"},
+            "holders": {code: comp["winner"] for code, comp in res["cont"].items()},
+            "entries": res["next_entries"],
+            "uefa_access": res["uefa_access"],
+            "split_winners": {country: self._split_winners(res, self.d.top_league[country])
+                              for country in ("MEX", "COL") if self.d.top_league.get(country) in orders},
+        }
+        points = {}
+        for code in ("UCL", "UEL", "UECL"):
+            for cid, pts, _ in res["cont"].get(code, {}).get("lp") or []:
+                stage = res["cont"][code]["res"][cid]["stage"]
+                points[cid] = pts * (2 / 3) + {"W": 6, "F": 5, "SF": 4, "QF": 3, "R16": 2, "PO": 1}.get(stage, 0)
+        self.uefa_history = (self.uefa_history + [points])[-5:]
+        self.uefa_association_history = (self.uefa_association_history + [res["uefa_association_points"]])[-5:]
         changed = {}
         for country, ladder in self.d.pyramids.items():
             counts = UPDOWN.get(country, [3] * (len(ladder) - 1))
@@ -997,6 +1226,14 @@ class World:
         self.year += 1
         return changed
 
+    @staticmethod
+    def _split_winners(res, lid):
+        halfway = res["half"][lid]["order"][0]
+        end, mid = res["tables"][lid], res["half"][lid]
+        second = max(end["order"], key=lambda c: (end["pts"][c] - mid["pts"][c],
+                     (end["gf"][c] - mid["gf"][c]) - (end["ga"][c] - mid["ga"][c])))
+        return [halfway, second]
+
     def _hegemons(self):
         """Начало и конец эпох «гегемонов» в высших лигах (см. HEG_*). Сезон, который сейчас закончился, - self.year."""
         rng = self.rng
@@ -1020,11 +1257,17 @@ class World:
     def to_dict(self):
         return {"year": self.year, "score": self.score, "base": self.base, "club_league": self.club_league,
                 "nat": self.nat, "prev_uel_winner": self.prev_uel_winner, "unl_div": self.unl_div, "hegemon": self.hegemon,
-                "heg_last": self.heg_last}
+                "heg_last": self.heg_last, "previous_results": self.previous_results, "uefa_history": self.uefa_history,
+                "form": self._form, "league_clubs": self.league_clubs,
+                "initial_qualification": self.initial_qualification, "uefa_association_history": self.uefa_association_history}
 
     def load_dict(self, d, migrate=False):
         """migrate=True: сохранение старой версии (до базы FC 27) - силы клубов и сборных берутся из новой базы."""
         self.year, self.prev_uel_winner = d["year"], d.get("prev_uel_winner")
+        self.previous_results = d.get("previous_results")
+        self.uefa_history = d.get("uefa_history", [])
+        self.uefa_association_history = d.get("uefa_association_history", [])
+        self._form = d.get("form", {})
         cl = {c: l for c, l in d["club_league"].items() if c in self.d.clubs and l in self.d.leagues}
         for c, v in self.d.clubs.items():
             cl.setdefault(c, v["league"])
@@ -1039,3 +1282,7 @@ class World:
         self.league_clubs = {l: [] for l in self.d.leagues}
         for c, l in self.club_league.items():
             self.league_clubs[l].append(c)
+        for lid, order in d.get("league_clubs", {}).items():
+            if lid in self.league_clubs and set(order) == set(self.league_clubs[lid]):
+                self.league_clubs[lid] = order[:]
+        self.initial_qualification = d.get("initial_qualification") or self._initial_orders()

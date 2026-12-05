@@ -232,6 +232,7 @@ def coach_seasons_table(c, d):
 class MidSeasonPage(QWidget):
     done = Signal(str)                                   # тактика на вторую половину
     winter = Signal(str)                                 # зимнее трансферное окно (тактика запоминается)
+    changed = Signal()
 
     def __init__(self, career, data, mid):
         super().__init__(); self.setObjectName("page")
@@ -255,10 +256,12 @@ class MidSeasonPage(QWidget):
         if not mid["fired"]:
             tb = panel(); tl = QVBoxLayout(tb); tl.setContentsMargins(16, 12, 16, 12)
             self.tactic = TacticPicker(s.get("tactic", "balanced"), s["rating"], tr("mid.second_half"))
+            self.tactic.group.buttonToggled.connect(
+                lambda button, checked: (s.__setitem__("tactic", button.property("tactic")), self.changed.emit()) if checked else None)
             tl.addWidget(self.tactic)
             fp = FormationPicker(c, s.get("formation", squad_mod.DEFAULT_FORMATION))     # схему тоже можно сменить
-            fp.changed.connect(lambda f: (s.__setitem__("formation", f), squad_mod.apply_to_world(c), self._fill_lineup())); tl.addWidget(fp)
-            rp = RotationPicker(s.get("rotation", "none")); rp.changed.connect(lambda r: s.__setitem__("rotation", r)); tl.addWidget(rp)
+            fp.changed.connect(lambda f: (s.__setitem__("formation", f), squad_mod.apply_to_world(c), self._fill_lineup(), self.changed.emit())); tl.addWidget(fp)
+            rp = RotationPicker(s.get("rotation", "none")); rp.changed.connect(lambda r: (s.__setitem__("rotation", r), self.changed.emit())); tl.addWidget(rp)
             tl.addStretch()
             top.addWidget(tb, 1)
         mid_row = QHBoxLayout(); mid_row.setSpacing(14); root.addLayout(mid_row, 1)
@@ -286,7 +289,7 @@ class MidSeasonPage(QWidget):
         _clear(self.lineup_lay)
         box = QWidget(); hb = QHBoxLayout(box); hb.setContentsMargins(0, 0, 0, 0); hb.setSpacing(10)
         pv = QVBoxLayout(); pv.addWidget(PitchWidget(self.c, self.c.d, None, 240)); pv.addStretch(); hb.addLayout(pv)
-        hb.addWidget(lineup_panel(self.c, self._fill_lineup, hint=False))
+        hb.addWidget(lineup_panel(self.c, lambda: (self._fill_lineup(), self.changed.emit()), hint=False))
         self.lineup_lay.addWidget(box)
 
 # ======================================================================================= трансферное окно
@@ -627,6 +630,7 @@ class TransferWindowPage(QWidget):
     """Трансферное окно: рынок и молодёжь (слева), весь состав с продажами (справа), бюджет и сила основы сверху."""
     buy = Signal(int); sell = Signal(str); youth = Signal(int); done = Signal(); formation = Signal(str)
     action = Signal(str, object)          # loan_out (id игрока), loan_offer (номер), hire / fire (номер скаута)
+    changed = Signal()
 
     def __init__(self, career, data, start_ovr):
         super().__init__(); self.setObjectName("page")
@@ -647,10 +651,11 @@ class TransferWindowPage(QWidget):
         # ротация и тактика на половину сезона после окна: состав изменился - можно перестроить игру (запоминаются сразу)
         setup = panel(); sl = QHBoxLayout(setup); sl.setContentsMargins(14, 8, 14, 8); sl.setSpacing(28)
         rp = RotationPicker(s.get("rotation", "none"))
-        rp.changed.connect(lambda r: (s.__setitem__("rotation", r), squad_mod.apply_to_world(c)))
+        rp.changed.connect(lambda r: (s.__setitem__("rotation", r), squad_mod.apply_to_world(c), self.changed.emit()))
         sl.addWidget(rp, 0, Qt.AlignTop)
         tp = TacticPicker(s.get("tactic", "balanced"), s["rating"], tr("tactic.title") if win["kind"] == "summer" else tr("mid.second_half"))
-        tp.group.buttonToggled.connect(lambda *_: s.__setitem__("tactic", tp.value()))
+        tp.group.buttonToggled.connect(
+            lambda button, checked: (s.__setitem__("tactic", button.property("tactic")), self.changed.emit()) if checked else None)
         sl.addWidget(tp, 1); root.addWidget(setup)
         notes = []
         if win.get("academy"):

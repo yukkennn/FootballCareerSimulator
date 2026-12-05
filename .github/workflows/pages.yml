@@ -24,6 +24,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install Pillow
+      - name: Test season rules
+        run: python tests/test_season_rules.py
       - name: Test web UI flow
         run: python tests/test_web_flow.py
       - name: Build site

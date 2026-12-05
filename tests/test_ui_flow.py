@@ -133,23 +133,37 @@ def run(lang="ru", shots=False):
                 coach_pages.lineup_auto(w.career, True); w.page.action.emit("refresh", None)
                 w.page.ltabs.setCurrentIndex(0)
                 win = w.career.coach["window"]; b0 = w.career.coach["budget"]
-            if len(squad_mod.squad(w.career)) >= squad_mod.MAX_SQUAD:              # заявка полна: сначала продаём
-                w.page.sell.emit(min(squad_mod.squad(w.career), key=lambda p: p["ovr"])["id"])
-                win = w.career.coach["window"]; b0 = w.career.coach["budget"]
+            window = w.career.coaching().window()
+            if window.squad_full():                                             # заявка полна: сначала продаём
+                sellable = [p for p in squad_mod.squad(w.career) if window.can_sell(p)]
+                if sellable:
+                    w.page.sell.emit(min(sellable, key=lambda p: p["ovr"])["id"])
+                    win = w.career.coach["window"]; b0 = w.career.coach["budget"]
             cheap = [i for i, cd in enumerate(win["cands"]) if cd["price"] <= b0 and not cd.get("refuse") and not cd["done"]]
-            if cheap:
-                w.page.buy.emit(cheap[0]); assert w.career.coach["budget"] < b0 and w.career.coach["window"]["cands"][cheap[0]]["done"]
+            if cheap and not window.squad_full():
+                expected_budget = round(b0 - win["cands"][cheap[0]]["price"], 2)
+                w.page.buy.emit(cheap[0])
+                assert w.career.coach["budget"] == expected_budget and w.career.coach["window"]["cands"][cheap[0]]["done"]
             if k == 1:                                                             # продажа самого слабого игрока состава
                 from game import squad as squad_mod
-                weakest = min(squad_mod.squad(w.career), key=lambda p: p["ovr"])
+                weakest = min((p for p in squad_mod.squad(w.career) if window.can_sell(p)), key=lambda p: p["ovr"])
                 w.page.sell.emit(weakest["id"])
                 assert weakest["club"] != w.career.coach["club"]
                 w.page.formation.emit("4-4-2"); assert w.career.coach["formation"] == "4-4-2"
             if k in (0, 1): snap(f"9a_transfer_{k}")
+            if k == 0:
+                path = saves.saves_dir() / f"{w.career.id}.json"
+                budget = w.career.coach["budget"]
+                w.open_save(path)
+                assert isinstance(w.page, coach_pages.TransferWindowPage)
+                assert w.career.coach["budget"] == budget
             w.page.done.emit()
             assert isinstance(w.page, coach_pages.MidSeasonPage)
             if k == 2 and w.page.tactic:                                           # зимнее окно и возврат
                 w.page.winter.emit("defense"); assert isinstance(w.page, coach_pages.TransferWindowPage); snap("9a_transfer_winter")
+                w.open_save(path)
+                assert isinstance(w.page, coach_pages.TransferWindowPage)
+                assert w.career.coach["window"]["kind"] == "winter"
                 w.page.done.emit(); assert isinstance(w.page, coach_pages.MidSeasonPage)
             if k in (0, 3): snap(f"9b_coach_mid_{k}")
             w.page.done.emit(w.page.tactic.value() if w.page.tactic else "")       # вторая половина (или уволен посреди сезона)
