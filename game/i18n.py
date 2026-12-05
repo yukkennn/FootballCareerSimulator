@@ -540,7 +540,6 @@ T = {
  "report.winner": ("Победитель", "Winner"),
  "report.all_winners": ("Все победители", "All winners"),
  "report.fewer_winners": ("Свернуть список", "Show fewer"),
- "report.world": ("Мир", "World"),
  "end.tab.comps": ("По турнирам", "By competition"),
  "end.sub_young": ("{name} завершил карьеру в {age} лет", "{name} retired at {age}"),
  "stage.R64": ("1/32 финала", "round of 64"), "stage.R128": ("1/64 финала", "round of 128"), "stage.R256": ("1/128 финала", "round of 256"),

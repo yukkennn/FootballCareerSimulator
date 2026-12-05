@@ -33,7 +33,7 @@ def check_winners(app, season, html):
     block = season_winners_html(season, app.d)
     assert headline in block and block in html
     preview, full = block.split("<details", 1)
-    assert "region-uefa.svg" in preview and tr("report.all_winners") in full
+    assert '<span class="winner-federation">UEFA</span>' in preview and tr("report.all_winners") in full
     iso = app.d.countries[season["league_country"]]["iso2"].lower()
     assert f'assets/flags/{iso}.svg' in full
     assert {"UCL", "UEL", "UECL"} <= winners["club"].keys()
@@ -41,6 +41,8 @@ def check_winners(app, season, html):
     for code, expected_year in (("WC", 2030), ("EURO", 2028)):
         if season["year"] + 1 == expected_year:
             assert winners["national"][code] in app.d.countries
+            federation = "FIFA" if code == "WC" else "UEFA"
+            assert f'<span class="winner-federation">{federation}</span>' in preview
         elif season["year"] + 1 < expected_year:
             assert code not in winners["national"]
     assert season_winners_html({}, app.d) == ""

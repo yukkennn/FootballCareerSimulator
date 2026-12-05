@@ -4,7 +4,7 @@ from .. import i18n
 from ..i18n import tr
 from ..text import (trophy_name, stage, event_text, intl_line, lang_name, club_result, nat_comp_name, nat_result, group_line,
                     season_award_names, score_text, chronicle_text, season_winner_names, FEATURED_WINNERS,
-                    winner_region_label, short_trophy)
+                    short_trophy)
 from ..ui import theme
 from .parts import esc, flag
 
@@ -114,13 +114,11 @@ def season_winners_html(s, d):
     if not rows:
         return ""
     def row(entry, compact=False):
-        code, competition, winner, national, country, region = entry
+        code, competition, winner, national, country, federation = entry
         if country:
             mark = flag(country, d)
         else:
-            icon = (region or "world").lower()
-            description = esc(winner_region_label(region))
-            mark = f'<img class="flag winner-region" src="assets/flags/region-{esc(icon)}.svg" alt="{description}" title="{description}">'
+            mark = f'<span class="winner-federation">{esc(federation)}</span>'
         label = short_trophy(code) if compact else competition
         return _tr([f'{mark}<span title="{esc(competition)}">{esc(label)}</span>',
                     f'<b class="{"nat" if national else "gold"}">{esc(winner)}</b>'])

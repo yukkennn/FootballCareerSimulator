@@ -170,7 +170,8 @@ details.sub { border-top: 1px solid var(--line); }
 details.sub summary { padding: 10px 12px; cursor: pointer; font-weight: 600; font-size: 14px; }
 details.sub[open] summary { border-bottom: 1px solid var(--line); }
 .tbl.winner-rows td { padding-block: 3px; }
-.flag.winner-region { width: 1.55em; object-fit: contain; }
+.winner-federation { display: inline-block; padding: 0 .4em; margin-right: .45em; border-radius: 3px;
+  background: #27384f; color: #d5e6fa; font-size: .72em; font-weight: 700; line-height: 1.3; vertical-align: .08em; }
 .ballon { background: #2a2516; border: 1px solid #6b5a24; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
 .ballon .tbl td, .ballon .tbl th { border-color: #4a3f1f; }
 .ballon .tbl th:first-child, .ballon .tbl td:first-child { padding-left: 4px; }

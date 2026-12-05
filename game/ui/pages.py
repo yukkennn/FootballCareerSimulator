@@ -15,7 +15,7 @@ from ..stars import gen_name
 from .. import stars as stars_mod
 from ..text import (money, trophy_name, stage, stars_text, event_text, short_trophy, intl_line, lang_name, club_result, nat_comp_name,
                     nat_result, group_line, award_name, season_award_names, score_text, chronicle_text, season_winner_names,
-                    FEATURED_WINNERS, winner_region_label)
+                    FEATURED_WINNERS)
 from ..paths import ROOT
 from . import theme
 from ..icons import qicon
@@ -476,11 +476,15 @@ def season_winners_html(s, d, expanded=False):
     if not rows:
         return ""
     def row(entry, compact=False):
-        code, competition, winner, national, country, region = entry
-        icon = d.countries[country]["iso2"].lower() if country else f"region-{(region or 'world').lower()}"
-        url = QUrl.fromLocalFile(str(ROOT / "assets" / "flags" / f"{icon}.svg")).toString()
-        description = d.country_name(country, i18n.LANG) if country else winner_region_label(region)
-        mark = f"<img src='{escape(url)}' width='20' height='13' alt='{escape(description)}'>"
+        code, competition, winner, national, country, federation = entry
+        if country:
+            icon = d.countries[country]["iso2"].lower()
+            url = QUrl.fromLocalFile(str(ROOT / "assets" / "flags" / f"{icon}.svg")).toString()
+            description = d.country_name(country, i18n.LANG)
+            mark = f"<img src='{escape(url)}' width='20' height='13' alt='{escape(description)}'>"
+        else:
+            mark = (f"<span style='background-color:#27384f; color:#d5e6fa; font-size:10px; font-weight:700'>"
+                    f"&nbsp;{escape(federation)}&nbsp;</span>")
         label = short_trophy(code) if compact else competition
         return _row([(f"{mark} &nbsp;{escape(label)}", "left", None, False),
                      (escape(winner), "left", theme.NATIONAL if national else theme.GOLD, True)])

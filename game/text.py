@@ -19,10 +19,10 @@ def season_winner_names(season, d):
     winners = season.get("winners") or {}
     for code, cid in winners.get("club", {}).items():
         comp = d.comps[code]
-        yield code, lang_name(comp), d.clubs[cid]["name"], False, None, comp["confederation"]
+        yield code, lang_name(comp), d.clubs[cid]["name"], False, None, comp["confederation"] or "FIFA"
     for code, country in winners.get("national", {}).items():
         comp = d.comps[code]
-        yield code, lang_name(comp), d.country_name(country, i18n.LANG), True, None, comp["confederation"]
+        yield code, lang_name(comp), d.country_name(country, i18n.LANG), True, None, comp["confederation"] or "FIFA"
     for lid, cid in winners.get("leagues", {}).items():
         league = d.leagues[lid]
         yield lid, league["name"], d.clubs[cid]["name"], False, league["country"], None
@@ -35,9 +35,6 @@ def season_winner_names(season, d):
         }
         for code, cid in winners["cups"].items():
             yield code, names[code][i18n.LANG != "ru"], d.clubs[cid]["name"], False, season["league_country"], None
-
-def winner_region_label(region):
-    return region or tr("report.world")
 
 def stage(code):
     return tr("stage." + code)
