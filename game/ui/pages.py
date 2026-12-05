@@ -475,8 +475,8 @@ def season_winners_html(s, d, expanded=False):
     rows = list(season_winner_names(s, d))
     if not rows:
         return ""
-    def row(entry, compact=False):
-        code, competition, winner, national, country, federation = entry
+    def row(entry):
+        _, competition, winner, national, country, federation = entry
         if country:
             icon = d.countries[country]["iso2"].lower()
             url = QUrl.fromLocalFile(str(ROOT / "assets" / "flags" / f"{icon}.svg")).toString()
@@ -485,11 +485,10 @@ def season_winners_html(s, d, expanded=False):
         else:
             mark = (f"<span style='background-color:#27384f; color:#d5e6fa; font-size:10px; font-weight:700'>"
                     f"&nbsp;{escape(federation)}&nbsp;</span>")
-        label = short_trophy(code) if compact else competition
-        return _row([(f"{mark} &nbsp;{escape(label)}", "left", None, False),
+        return _row([(f"{mark} &nbsp;{escape(competition)}", "left", None, False),
                      (escape(winner), "left", theme.NATIONAL if national else theme.GOLD, True)])
 
-    preview = [row(entry, compact=True) for entry in rows if entry[0] in FEATURED_WINNERS]
+    preview = [row(entry) for entry in rows if entry[0] in FEATURED_WINNERS]
     remaining = [row(entry) for entry in rows if entry[0] not in FEATURED_WINNERS]
     title = f"<div style='margin:10px 12px 2px 12px; font-weight:700;'>{tr('report.winners')}</div>"
     link = tr("report.fewer_winners" if expanded else "report.all_winners")

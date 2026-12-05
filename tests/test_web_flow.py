@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from game.web.app import WebApp
 from game.web.report import season_winners_html
 from game.i18n import tr
+from game.text import lang_name
 from game.career import Career
 from game.data import GameData
 
@@ -37,12 +38,15 @@ def check_winners(app, season, html):
     iso = app.d.countries[season["league_country"]]["iso2"].lower()
     assert f'assets/flags/{iso}.svg' in full
     assert {"UCL", "UEL", "UECL"} <= winners["club"].keys()
+    for code in ("UCL", "UEL", "UECL"):
+        assert f'</span>{lang_name(app.d.comps[code])}</td>' in preview
     assert season["league"] in winners["leagues"]
     for code, expected_year in (("WC", 2030), ("EURO", 2028)):
         if season["year"] + 1 == expected_year:
             assert winners["national"][code] in app.d.countries
             federation = "FIFA" if code == "WC" else "UEFA"
             assert f'<span class="winner-federation">{federation}</span>' in preview
+            assert f'</span>{lang_name(app.d.comps[code])}</td>' in preview
         elif season["year"] + 1 < expected_year:
             assert code not in winners["national"]
     assert season_winners_html({}, app.d) == ""
