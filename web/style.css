@@ -103,6 +103,10 @@ input[type=range] { width: 100%; accent-color: var(--accent); height: 32px; }
 .logo { position: relative; flex: none; width: var(--s); height: var(--s); border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
   background: hsl(var(--h) 45% 45%); color: #fff; font-weight: 700; font-size: calc(var(--s) * .36); }
 .logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--panel); border-radius: 0; }
+.report-crest { display: inline-block; vertical-align: middle; margin-right: .4em; }
+.report-crest .logo { display: flex; }
+.report-crest .logo:has(img) { background: transparent; font-size: 0; }
+.report-crest .logo img { background: transparent; }
 
 /* --- карточка игрока */
 .pcard { border: 2.5px solid var(--tc); border-radius: 18px; padding: 14px 16px; background: linear-gradient(135deg, #2d3748, #161b24); }

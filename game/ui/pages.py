@@ -1,7 +1,7 @@
 """Экраны приложения."""
 import random
 from html import escape
-from PySide6.QtCore import Qt, Signal, QUrl
+from PySide6.QtCore import Qt, Signal, QUrl, QBuffer, QIODevice
 from PySide6.QtGui import QIcon, QColor
 from PySide6.QtWidgets import (QWidget, QFrame, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QHBoxLayout, QVBoxLayout,
                                QGridLayout, QButtonGroup, QRadioButton, QComboBox, QTableWidget, QTableWidgetItem, QHeaderView, QScrollArea,
@@ -393,7 +393,15 @@ def _caption(text, color=None):
 
 def _club_name(d, cid):
     c = d.clubs.get(cid)
-    return escape(c["name"]) if c else escape(str(cid))
+    if not c:
+        return escape(str(cid))
+    pixmap = club_pixmap(c, 16)
+    data = QBuffer()
+    data.open(QIODevice.OpenModeFlag.WriteOnly)
+    pixmap.save(data, "PNG")
+    encoded = bytes(data.data().toBase64()).decode("ascii")
+    return (f"<img src='data:image/png;base64,{encoded}' width='{pixmap.width()}' height='{pixmap.height()}'>"
+            f"&nbsp; {escape(c['name'])}")
 
 def league_table_html(x, d, me):
     """Полная таблица лиги (или молодёжной лиги): место, клуб, И, В, Н, П, мячи, разница, очки; своя команда выделена."""
@@ -485,8 +493,9 @@ def season_winners_html(s, d, expanded=False):
         else:
             mark = (f"<span style='background-color:#27384f; color:#d5e6fa; font-size:10px; font-weight:700'>"
                     f"&nbsp;{escape(federation)}&nbsp;</span>")
+        name = escape(d.country_name(winner, i18n.LANG)) if national else _club_name(d, winner)
         return _row([(f"{mark} &nbsp;{escape(competition)}", "left", None, False),
-                     (escape(winner), "left", theme.NATIONAL if national else theme.GOLD, True)], ("62%", "38%"))
+                     (name, "left", theme.NATIONAL if national else theme.GOLD, True)], ("62%", "38%"))
 
     preview = [row(entry) for entry in rows if entry[0] in FEATURED_WINNERS]
     remaining = [row(entry) for entry in rows if entry[0] not in FEATURED_WINNERS]
@@ -622,8 +631,10 @@ class ReportPage(QWidget):
             if i > (10 if coach else 5) and not me:    # топ-5 и ваша строка, если вы в первой десятке (тренеру - десятка)
                 continue
             col = theme.GOLD if me else (theme.TEXT if i <= 3 else None)
+            country = escape(d.country_name(x["nat"], i18n.LANG))
+            club = _club_name(d, x["club"]) + " · " if x["club"] in d.clubs else ""
             name = (f"<b>{escape(who(x))}</b>" if i <= 3 or me else escape(who(x))) + \
-                   f"<br><span style='color:{theme.MUTED}; font-size:12px'>{escape(d.clubs[x['club']]['name'])} · {d.country_name(x['nat'], i18n.LANG)}</span>"
+                   f"<br><span style='color:{theme.MUTED}; font-size:12px'>{club}{country}</span>"
             rows.append("<tr>" + sm(i, "left", col, i <= 3) + sm(name, "left", col) + sm(f"<b>{x['pos']}</b><br><span style='color:{theme.MUTED}; font-size:12px'>"
                         f"{escape(tr('pos.' + x['pos']))}</span>", "left", col) + sm(x["goals"], "center", col) + sm(x["assists"], "center", col) + "</tr>")
         rows = ["<table width='100%' cellspacing='0' style='margin:2px 0 6px 0;'>" + "".join(rows) + "</table>"]

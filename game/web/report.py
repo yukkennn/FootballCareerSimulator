@@ -5,11 +5,13 @@ from ..i18n import tr
 from ..text import (trophy_name, stage, event_text, intl_line, lang_name, club_result, nat_comp_name, nat_result, group_line,
                     season_award_names, score_text, chronicle_text, season_winner_names, FEATURED_WINNERS)
 from ..ui import theme
-from .parts import esc, flag
+from .parts import esc, flag, logo
 
 def _club(d, cid):
     c = d.clubs.get(cid)
-    return escape(c["name"]) if c else escape(str(cid))
+    if not c:
+        return escape(str(cid))
+    return f'<span class="report-crest" aria-hidden="true">{logo(c, 16)}</span>{esc(c["name"])}'
 
 def _table(head, rows, cls=""):
     th = "".join(f"<th>{h}</th>" for h in head)
@@ -44,7 +46,7 @@ def _stage_table_html(x, d, me):
     cap = tr("tbl.lp_caption", r=r["lp_rank"], n=r["lp_n"], pts=r["lp_pts"]) if lp and "lp_rank" in r else \
           tr("tbl.group_caption", g=r.get("group", "?"), p=r.get("gpos", "?")) if "gpos" in r else ""
     legend = f'<div class="cap">{esc(tr("tbl.lp_legend"))}</div>' if lp else ""
-    return _table(["#", tr("col.club"), tr("tbl.pts"), "+/−"], rows) + (f'<div class="cap">{esc(cap)}</div>' if cap else "") + legend
+    return _table(["#", tr("col.club"), tr("tbl.pts"), "+/−"], rows, "league") + (f'<div class="cap">{esc(cap)}</div>' if cap else "") + legend
 
 def cup_path_html(x, d, me):
     r = x["result"]
@@ -88,8 +90,9 @@ def ballon_html(b, d):
         if i > (10 if coach else 5) and not me:
             continue
         who = x["name"] if coach else tr("bdo.you") if me else x["name"]
-        club = d.clubs[x["club"]]["name"] if x["club"] in d.clubs else ""
-        name = f'{flag(x.get("nat"), d)}<b>{esc(who)}</b><br><span class="muted small">{esc(club)} · {esc(d.country_name(x["nat"], i18n.LANG))}</span>'
+        country = esc(d.country_name(x["nat"], i18n.LANG))
+        club = _club(d, x["club"]) + " · " if x["club"] in d.clubs else ""
+        name = f'{flag(x.get("nat"), d)}<b>{esc(who)}</b><br><span class="muted small">{club}{country}</span>'
         rows.append(_tr([i, name, f'<b>{esc(x["pos"])}</b>', x["goals"], x["assists"]], "me" if me else ""))
     r = b.get("rank")
     if coach:
@@ -118,8 +121,9 @@ def season_winners_html(s, d):
             mark = flag(country, d)
         else:
             mark = f'<span class="winner-federation">{esc(federation)}</span>'
+        name = esc(d.country_name(winner, i18n.LANG)) if national else _club(d, winner)
         return _tr([f'{mark}{esc(competition)}',
-                    f'<b class="{"nat" if national else "gold"}">{esc(winner)}</b>'])
+                    f'<b class="{"nat" if national else "gold"}">{name}</b>'])
 
     preview = [row(entry) for entry in rows if entry[0] in FEATURED_WINNERS]
     remaining = [row(entry) for entry in rows if entry[0] not in FEATURED_WINNERS]
