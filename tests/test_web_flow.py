@@ -71,6 +71,8 @@ def run(lang):
         out = act(app, "play")
         assert app.view == "report"
         check_winners(app, app.career.seasons[-1], out["html"])
+        if app.career.seasons[-1].get("ballon"):
+            assert tr("vote.breakdown") in out["html"]
         if n == 6:
             assert out.get("auto"), "после сезона нет очереди автодневника"
             job = json.loads(app.auto_next()); assert job["key"].startswith("p:")
@@ -189,6 +191,7 @@ def run_coach(lang, seasons=6):
         out = act(app, "mid_done", "", {"tactic": "balanced"})
         assert app.view == "creport", app.view
         check_winners(app, app.career.coach["seasons"][-1], out["html"])
+        assert out["html"].count(tr("vote.breakdown")) == 2
         ck = f"c:{len(app.career.coach['seasons']) - 1}"
         assert out.get("auto") and f'data-arg="{ck}"' in app.render(), "нет дневника тренерского сезона"
         if k == 0:

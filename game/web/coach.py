@@ -10,7 +10,7 @@ from .. import stars as stars_mod
 from ..ui import theme
 from ..icons import svg
 from .parts import esc, btn, logo, club_card, kv, flag
-from .report import league_table_html, details_html, ballon_html, season_winners_html
+from .report import league_table_html, details_html, ballon_html, season_winners_html, award_breakdown_html
 
 POS_ORDER = ["GK", "CB", "LB", "RB", "CDM", "CM", "CAM", "LM", "RM", "LW", "RW", "CF", "ST"]
 # сортировка рынка: (ключ, номер столбца как в десктопной версии, по убыванию)
@@ -204,7 +204,9 @@ def best_coach_html(r, d):
         rows.append(f'<tr class="{"me" if x["me"] else ""}"><td>{i}</td><td>{flag(x.get("nat"), d)}{esc(x["name"])}<div class="muted small">{esc(club)}</div></td>'
                     f'<td>{x["pts"]:.1f}</td></tr>')
     extra = f'<div class="cap">{esc(tr("bc.my_rank", r=bc["rank"]))}</div>' if bc.get("rank") and bc["rank"] > 5 else ""
-    return (f'<div class="blk"><div class="bh">{esc(tr("bc.title"))}</div><table class="tbl bdo"><tbody>{"".join(rows)}</tbody></table>{extra}</div>')
+    breakdown = award_breakdown_html(bc["top"])
+    return (f'<div class="blk"><div class="bh">{esc(tr("bc.title"))}</div>'
+            f'<table class="tbl bdo"><tbody>{"".join(rows)}</tbody></table>{extra}{breakdown}</div>')
 
 def coach_season_html(c, d, r):
     h = []

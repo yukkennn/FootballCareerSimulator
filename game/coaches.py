@@ -93,7 +93,7 @@ def _staff(c):
             riv.append(_gen(c, cid))
         taken.add(cid)
 
-def season(c, res, exp, me_pts):
+def season(c, res, exp, me_pts, me_parts=None):
     """Итоги сезона для тренеров мира. exp - {клуб: ожидаемое место} до сезона; me_pts - очки тренера-игрока.
     -> топ-5 [{name, club, pts, me}] и место игрока."""
     w, rng, d = c.world, c.rng, c.d
@@ -105,13 +105,19 @@ def season(c, res, exp, me_pts):
         cid = r["club"]
         if not cid or cid not in w.club_league or cid == mine:     # в клубе тренера-игрока другого тренера нет
             continue
-        rows.append({"name": r["name"], "nat": r["nat"], "club": cid, "pts": round(points(c, res, cid, exp.get(cid), r["skill"]), 1), "me": False})
-    rows.append({"name": c.name, "nat": c.nat, "club": c.coach["club"], "pts": round(me_pts, 1), "me": True})
+        parts = point_breakdown(c, res, cid, exp.get(cid), r["skill"])
+        rows.append({"name": r["name"], "nat": r["nat"], "club": cid, "pts": round(sum(parts.values()), 1),
+                     "parts": parts, "me": False})
+    rows.append({"name": c.name, "nat": c.nat, "club": c.coach["club"], "pts": round(me_pts, 1),
+                 "parts": me_parts, "me": True})
     rows.sort(key=lambda x: -x["pts"])
     rank = next(i for i, x in enumerate(rows, 1) if x["me"])
     return rows[:5], rank
 
 def points(c, res, cid, exp_rank, skill):
+    return sum(point_breakdown(c, res, cid, exp_rank, skill).values())
+
+def point_breakdown(c, res, cid, exp_rank, skill):
     w, d = c.world, c.d
     comps = w.club_comps(res, cid)
     lid = w.club_league[cid]
@@ -119,7 +125,8 @@ def points(c, res, cid, exp_rank, skill):
     ls = w.league_strength(league["country"])
     lg = comps[0]["result"]
     over = ((exp_rank or lg["rank"]) - lg["rank"]) / max(1, lg["n"] - 1)
-    return club_team_points(comps, ls, league["tier"]) + 20 * over * ls / 100.0 + (skill - 70) * 0.1
+    return {"club": club_team_points(comps, ls, league["tier"]),
+            "expectations": 20 * over * ls / 100.0, "skill": (skill - 70) * 0.1}
 
 def expectations(c, cc):
     """Ожидаемые места клубов тренеров мира (до начала сезона)."""

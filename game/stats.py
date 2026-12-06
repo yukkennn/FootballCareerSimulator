@@ -4,6 +4,8 @@
 сравнивают всех по одним правилам: статистика + трофеи команды + класс игрока.
 """
 import math
+from collections import defaultdict
+from statistics import median
 from .player import clamp
 from .positions import GOAL_RATE, ASSIST_RATE, RATE_SENS
 from .world import poisson
@@ -108,3 +110,59 @@ def ballon_points(pos, apps, goals, assists, cs, ls, ovr, team_pts):
     wg, wa, wp, wc = PTS_W[pos]
     ind = (goals * wg + assists * wa + apps * wp + cs * wc) * (0.25 + 0.75 * ls / 100.0)
     return round(ind + team_pts + (ovr - 80) * 1.2, 1)
+
+
+def award_match_rate(pos, games, goals, assists, clean):
+    """Относительная результативность с поправкой на обычные показатели позиции."""
+    if not games:
+        return 0.0
+    attack = (goals + 0.7 * assists) / (games * BENCH[pos]) if pos != "GK" else 0.0
+    defence = clean / (0.30 * games)
+    weight = {"GK": 0.0, "CB": 0.4, "LB": 0.65, "RB": 0.65}.get(pos, 1.0)
+    return weight * attack + (1 - weight) * defence
+
+
+def award_late_stage(pos, comp, games, goals, assists, clean):
+    """Оценка вклада по статистике турнира и доле матчей поздних стадий."""
+    scale = {"UCL": 1.0, "UEL": 0.75, "UECL": 0.55, "LIB": 0.85,
+             "SUD": 0.55, "ACLE": 0.65, "CCC": 0.55, "cup": 0.45, "league_cup": 0.3}.get(comp["code"], 0)
+    if not scale or not games:
+        return 0.0
+    late = sum({"QF": 0.55, "SF": 0.8, "F": 1.0}.get(match["stage"], 0)
+               * len(match["score"].get("legs") or [match["score"]["g"]])
+               for match in comp["result"].get("path", []) if match.get("score"))
+    participation = games / max(1, comp["team_games"])
+    return scale * late * participation * clamp(award_match_rate(pos, games, goals, assists, clean), 0, 3)
+
+
+def rank_ballon(candidates, rng):
+    """Общее голосование для управляемого игрока и соперников в обеих карьерах."""
+    rates = defaultdict(list)
+    for player in candidates:
+        if player["apps"] >= 15:
+            rates[player["pos"]].append(player["award_rate"])
+    ranked = []
+    for player in candidates:
+        cohort = rates[player["pos"]]
+        centre = max(0.75, (median(cohort) * len(cohort) + 5) / (len(cohort) + 5)) if cohort else 1.0
+        relative = player["award_rate"] / centre
+        workload = min(1.08, math.sqrt(player["apps"] / 42))
+        league = 0.4 + 0.6 * player["ls"] / 100
+        parts = {
+            "performance": round(38 * math.log1p(clamp(relative, 0, 5)) * workload * league, 1),
+            "late": round(min(9.0, player["award_late"]), 1),
+            "club": round(0.75 * player["award_club"], 1),
+            "national": round(0.75 * player["award_national"], 1),
+            "ovr": round((player["ovr"] - 80) * 0.55, 1),
+        }
+        total = sum(parts.values())
+        variation = total * rng.gauss(0, 0.04)
+        parts["vote"] = round(variation, 1)
+        ranked.append((total + variation, dict(player, pts=round(total + variation, 1), parts=parts)))
+    return [player for _, player in sorted(ranked, key=lambda entry: -entry[0])]
+
+
+def ballot_row(player):
+    return {key: player[key] for key in ("name", "nat", "club", "pos", "goals", "assists", "pts", "parts")} | {
+        "me": bool(player.get("me"))
+    }

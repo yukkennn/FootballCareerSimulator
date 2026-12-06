@@ -14,7 +14,8 @@ from .. import squad as squad_mod
 from . import theme
 from ..icons import qicon
 from .widgets import ClubCard, logo_label, flag_icon, flag_label, PitchWidget
-from .pages import label, panel, scroll, SortTable, cell, details_html, league_table_html, season_winners_html, set_season_report
+from .pages import (label, panel, scroll, SortTable, cell, details_html, league_table_html, season_winners_html,
+                    set_season_report, award_breakdown_html)
 
 def kind_text(kind):
     return tr("kind." + kind)
@@ -330,6 +331,7 @@ def best_coach_html(r, d):
     h.append("</table>")
     if bc.get("rank") and bc["rank"] > 5:
         h.append(f"<div style='margin:2px 12px; color:{theme.MUTED}'>{tr('bc.my_rank', r=bc['rank'])}</div>")
+    h.append(award_breakdown_html(bc["top"]))
     return "".join(h)
 
 def deal_text(m):

@@ -3,7 +3,8 @@ from html import escape
 from .. import i18n
 from ..i18n import tr
 from ..text import (trophy_name, stage, event_text, intl_line, lang_name, club_result, nat_comp_name, nat_result, group_line,
-                    season_award_names, score_text, chronicle_text, season_winner_names, FEATURED_WINNERS, qualification_text)
+                    season_award_names, score_text, chronicle_text, season_winner_names, FEATURED_WINNERS, qualification_text,
+                    award_breakdown_lines)
 from ..ui import theme
 from .parts import esc, flag, logo
 
@@ -82,6 +83,13 @@ def details_html(d, s):
     return (f'<div class="blk s-full"><div class="bh">{esc(tr("web.details"))}</div>'
             f'<div class="dt"><div class="dt-l">{"".join(lg)}</div><div class="dt-r">{"".join(cups)}</div></div></div>')
 
+def award_breakdown_html(top):
+    lines = award_breakdown_lines(top)
+    if not lines:
+        return ""
+    items = "".join(f'<div><b>{esc(label)}</b><div class="muted small">{esc(detail)}</div></div>' for label, detail in lines)
+    return f'<details class="sub"><summary>{esc(tr("vote.breakdown"))}</summary><div class="pad lines">{items}</div></details>'
+
 def ballon_html(b, d):
     rows = []
     coach = b.get("coach")                         # карьера тренера: «me» - игрок вашего клуба
@@ -109,7 +117,8 @@ def ballon_html(b, d):
     else:
         foot = f'<div class="muted">{esc(tr("bdo.not_nominated"))}</div>'
     head = ["#", tr("bdo.col_player"), tr("bdo.col_pos"), tr("col.go"), tr("col.a")]
-    return f'<div class="ballon"><div class="gold b">{esc(tr("bdo.title", y=b["year"]))}</div>{_table(head, rows, "bdo")}{foot}</div>'
+    breakdown = award_breakdown_html(b["top"])
+    return f'<div class="ballon"><div class="gold b">{esc(tr("bdo.title", y=b["year"]))}</div>{_table(head, rows, "bdo")}{foot}{breakdown}</div>'
 
 def season_winners_html(s, d):
     rows = list(season_winner_names(s, d))

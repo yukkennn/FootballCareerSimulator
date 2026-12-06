@@ -15,7 +15,7 @@ from ..stars import gen_name
 from .. import stars as stars_mod
 from ..text import (money, trophy_name, stage, stars_text, event_text, short_trophy, intl_line, lang_name, club_result, nat_comp_name,
                     nat_result, group_line, award_name, season_award_names, score_text, chronicle_text, season_winner_names,
-                    FEATURED_WINNERS, qualification_text)
+                    FEATURED_WINNERS, qualification_text, award_breakdown_lines)
 from ..paths import ROOT
 from . import theme
 from ..icons import qicon
@@ -479,6 +479,14 @@ def details_html(c, d, s):
     return ("<table width='100%' cellspacing='0' cellpadding='0' style='margin-top:6px;'><tr>"
             f"<td width='55%' valign='top'>{''.join(lg)}</td><td width='45%' valign='top'>{''.join(cups)}</td></tr></table>")
 
+def award_breakdown_html(top):
+    lines = award_breakdown_lines(top)
+    if not lines:
+        return ""
+    title = f"<div style='margin-top:6px; font-weight:700'>{tr('vote.breakdown')}</div>"
+    return title + "".join(f"<div><b>{escape(label)}</b><br><span style='color:{theme.MUTED}; font-size:12px'>"
+                           f"{escape(detail)}</span></div>" for label, detail in lines)
+
 def season_winners_html(s, d, expanded=False):
     rows = list(season_winner_names(s, d))
     if not rows:
@@ -659,7 +667,8 @@ class ReportPage(QWidget):
             foot = f"<div style='color:{theme.MUTED}'>{tr('bdo.not_nominated')}</div>"
         return (f"<table width='100%' cellspacing='0' cellpadding='10' style='margin:8px 4px 8px 12px;' bgcolor='#2a2516' border='1' "
                 f"bordercolor='#6b5a24'><tr><td><div style='color:{theme.GOLD}; font-weight:700; margin-bottom:4px'>"
-                f"{tr('bdo.title', y=b['year'])}</div>" + "".join(rows) + foot + "</td></tr></table>")
+                f"{tr('bdo.title', y=b['year'])}</div>" + "".join(rows) + foot
+                + award_breakdown_html(b["top"]) + "</td></tr></table>")
 
     def _html(self, c, d, recs, reason, expanded):
         G, A, Ast, CS = 0, 0, 0, 0

@@ -3,7 +3,8 @@ import math, random, uuid, time
 from .player import Player, clamp
 from .positions import GROUP, XI_SLOTS
 from .world import World, sigmoid, poisson, binom, SENS
-from .stats import produce, clean_sheets, season_rating, club_team_points, nat_points, ballon_points, BDO_APPEAL, W_ATT
+from .stats import (produce, clean_sheets, season_rating, club_team_points, nat_points, ballon_points, BDO_APPEAL, W_ATT,
+                    award_match_rate, award_late_stage, rank_ballon, ballot_row)
 from . import stars as stars_mod
 
 START_YEAR = 2026
@@ -474,19 +475,17 @@ class Career:
         club_pts = club_team_points(team_comps, ls, league["tier"]) if rec["games"] >= 0.35 * max(1, tg_total) else 0.0
         pts = ballon_points(p.pos, rec["games"], rec["goals"], rec["assists"], rec["cs"], ls, ovr, club_pts + nat_points(stages))
         rec["bdo_pts"] = pts
+        late = sum(award_late_stage(p.pos, c, perf["games"], perf["goals"], perf["assists"], perf["cs"])
+                   for c, perf in zip(team_comps, rec["comps"]))
         me = {"me": True, "name": p.name, "nat": self.nat, "club": rec["club"], "pos": p.pos, "goals": rec["goals"],
-              "assists": rec["assists"], "pts": pts}
-        vote = lambda x, pos: x * BDO_APPEAL.get(pos, 1.0) * (1 + rng.gauss(0, 0.04))
-        field = [(vote(s["pts"], s["pos"]), dict(s)) for s in star_out]
-        if eligible:
-            field.append((vote(pts, p.pos), me))
-        field.sort(key=lambda x: -x[0])
-        ranked = [x[1] for x in field]
+              "assists": rec["assists"], "apps": rec["games"], "ls": ls, "ovr": ovr, "award_late": late,
+              "award_rate": award_match_rate(p.pos, rec["games"], rec["goals"], rec["assists"], rec["cs"]),
+              "award_club": club_pts, "award_national": nat_points(stages)}
+        ranked = rank_ballon([*star_out, me] if eligible else star_out, rng)
         rank = next((i + 1 for i, s in enumerate(ranked) if s.get("me")), None)
-        slim = lambda s: {"name": s["name"], "nat": s["nat"], "club": s["club"], "pos": s["pos"], "goals": s["goals"],
-                          "assists": s["assists"], "me": bool(s.get("me"))}
-        rec["ballon"] = {"year": rec["year"] + 1, "rank": rank if rank and rank <= 30 else None, "top": [slim(s) for s in ranked[:10]],
-                         "ahead": [slim(s) for s in ranked[:rank - 1]] if rank and rank <= 3 else []}
+        rec["ballon"] = {"year": rec["year"] + 1, "rank": rank if rank and rank <= 30 else None,
+                         "top": [ballot_row(s) for s in ranked[:10]],
+                         "ahead": [ballot_row(s) for s in ranked[:rank - 1]] if rank and rank <= 3 else []}
         if rank == 1: award("ballon_dor")
         elif rank == 2: award("ballon_silver")
         elif rank == 3: award("ballon_bronze")

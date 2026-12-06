@@ -11,7 +11,8 @@ import csv
 from .paths import DATA
 from .player import clamp
 from .positions import GROUP
-from .stats import produce, clean_sheets, season_rating, club_team_points, nat_points, ballon_points
+from .stats import (produce, clean_sheets, season_rating, club_team_points, nat_points, ballon_points,
+                    award_match_rate, award_late_stage)
 from .world import sigmoid, binom
 
 POOL = 90
@@ -225,12 +226,14 @@ def simulate(pool, world, res, rng):
         apps = goals = assists = cs = 0
         lg = {"apps": 0, "goals": 0, "assists": 0, "cs": 0}
         tg_total = 0
+        late = 0.0
         for c in comps:
             tg = c["team_games"]; tg_total += tg
             n = binom(rng, tg, share * (0.8 if c["code"] in ("cup", "league_cup") else 1.0))
             g, a, *_ = produce(rng, pos, ovr, team, c["opp"], n)
             k = clean_sheets(rng, n, team, c["opp"])[0] if GROUP[pos] in ("GK", "DEF") else 0
             apps += n; goals += g; assists += a; cs += k
+            late += award_late_stage(pos, c, n, g, a, k)
             if c["code"] == "league":
                 lg = {"apps": n, "goals": g, "assists": a, "cs": k}
         league = comps[0]
@@ -247,7 +250,9 @@ def simulate(pool, world, res, rng):
         rating = season_rating(pos, apps, goals, assists, cs, ovr, league["opp"], r["rank"], r["n"], r["ga"] / lgames, league_ga_pg(res, lid))
         out.append({"id": s["id"], "name": s["name"], "nat": s["nat"], "pos": pos, "age": s["age"], "ovr": round(ovr), "club": cid,
                     "league": lid, "apps": apps, "goals": goals, "assists": assists, "cs": cs, "lg": lg, "lg_team_games": lgames,
-                    "rating": rating, "pts": pts})
+                    "rating": rating, "pts": pts, "ls": ls, "award_late": late,
+                    "award_rate": award_match_rate(pos, apps, goals, assists, cs),
+                    "award_club": club_pts, "award_national": nat_points(stages)})
     return out
 
 def _age_one(s, rng):

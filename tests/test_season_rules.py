@@ -12,6 +12,8 @@ from game.career import Career
 from game.data import GameData
 from game.euro_draw import draw_league_phase
 from game import squad
+from game.stats import award_late_stage, award_match_rate, rank_ballon
+from game.text import award_breakdown_lines
 from game.web.report import season_winners_html
 from game.world import World, UEFA_QUALIFYING
 
@@ -20,6 +22,33 @@ class SeasonRules(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.data = GameData()
+
+    def test_ballon_compares_positions_and_shows_score_components(self):
+        class NoNoise:
+            @staticmethod
+            def gauss(mean, deviation):
+                return mean
+
+        common = {"apps": 45, "ls": 100, "ovr": 88, "award_club": 0, "award_national": 0, "award_late": 0}
+        keeper = dict(common, name="Keeper", pos="GK", award_rate=award_match_rate("GK", 45, 0, 0, 34))
+        striker = dict(common, name="Striker", pos="ST", award_rate=award_match_rate("ST", 45, 19, 2, 0))
+        ranked = rank_ballon([striker, keeper], NoNoise())
+        self.assertEqual(ranked[0]["name"], "Keeper")
+        self.assertEqual(ranked[0]["pts"], round(sum(ranked[0]["parts"].values()), 1))
+        self.assertEqual(len(award_breakdown_lines(ranked)), 2)
+        self.assertEqual(award_breakdown_lines([{"name": "Old save"}]), [])
+
+    def test_award_breakdown_displays_the_first_five_places(self):
+        top = [{"name": f"Nominee {place}", "pts": 10 - place, "parts": {"club": 10 - place}}
+               for place in range(1, 7)]
+        labels = [label for label, _ in award_breakdown_lines(top)]
+        self.assertEqual(labels, [f"{place}. Nominee {place} — {10 - place:.1f}" for place in range(1, 6)])
+
+    def test_late_round_bonus_requires_playing_and_contributing(self):
+        final = {"code": "UCL", "team_games": 13, "result": {"path": [{"stage": "F", "score": {"g": [1, 0]}}]}}
+        self.assertGreater(award_late_stage("ST", final, 10, 7, 1, 0), 0)
+        self.assertEqual(award_late_stage("ST", final, 0, 0, 0, 0), 0)
+        self.assertEqual(award_late_stage("ST", final, 10, 0, 0, 0), 0)
 
     def test_balanced_league_halves(self):
         world = World(self.data, random.Random(1))

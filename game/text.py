@@ -50,6 +50,16 @@ def qualification_text(season, d):
     return tr("qualification.next", competition=lang_name(d.comps[entry["code"]]),
               basis=basis, route=route)
 
+def award_breakdown_lines(top):
+    lines = []
+    for place, entry in enumerate(top[:5], 1):
+        parts = entry.get("parts")
+        if not parts:
+            continue
+        details = " · ".join(f"{tr('vote.' + key)} {points:+.1f}" for key, points in parts.items())
+        lines.append((f"{place}. {entry['name']} — {entry['pts']:.1f}", details))
+    return lines
+
 def stage(code):
     return tr("stage." + code)
 
