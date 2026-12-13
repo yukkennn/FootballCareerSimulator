@@ -86,6 +86,9 @@ class StartPage(QWidget):
         nrow = QHBoxLayout(); nrow.setSpacing(8)
         self.first = QLineEdit(); self.first.setPlaceholderText(tr("start.first")); nrow.addWidget(self.first, 1)
         self.last = QLineEdit(); self.last.setPlaceholderText(tr("start.last")); nrow.addWidget(self.last, 1)
+        self.check_names = False
+        for field in (self.first, self.last):
+            field.textChanged.connect(self._mark_missing_names)
         self.btn_rand = QPushButton(); self.btn_rand.setIcon(qicon("dice", theme.TEXT)); self.btn_rand.setToolTip(tr("start.random_name_tip")); self.btn_rand.clicked.connect(self._random_name)
         nrow.addWidget(self.btn_rand); ll.addLayout(nrow)
         ll.addWidget(label(tr("start.country"), "h2"))
@@ -217,10 +220,22 @@ class StartPage(QWidget):
         self.first.setText(first); self.last.setText(last)
 
     def player_name(self):
-        return " ".join(x for x in (self.first.text().strip(), self.last.text().strip()) if x) or \
-            tr("start.name_default_coach" if self.mode == "coach" else "start.name_default")
+        return f"{self.first.text().strip()} {self.last.text().strip()}".strip()
+
+    def _mark_missing_names(self):
+        if self.check_names:
+            for field in (self.first, self.last):
+                missing = not field.text().strip()
+                field.setStyleSheet(f"border: 2px solid {theme.RED};" if missing else "")
+                field.setToolTip(tr("start.names_required") if missing else "")
 
     def _go(self):
+        self.check_names = True
+        self._mark_missing_names()
+        for field in (self.first, self.last):
+            if not field.text().strip():
+                field.setFocus()
+                return
         if self.mode == "coach":
             self.coach_proceed.emit(self.player_name(), self.nat, self.coach_age.value()); return
         self.proceed.emit(self.player_name(), self.nat, self.pos, self.foot(), self.height.value())

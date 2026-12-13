@@ -127,6 +127,7 @@ class WebApp(CoachScreens):
         self.modal = None
         self.form = {"first": "", "last": "", "nat": "", "pos": "", "foot": "R", "height": 180, "mode": "player", "age": COACH_START_DEFAULT}
         self.last_form = {}
+        self.check_names = False
         self._out = {}
         self._writing = set()             # сезоны, дневник которых сейчас пишет нейросеть
         self._auto = []                   # очередь автодневников (см. queue_diaries)
@@ -200,9 +201,14 @@ class WebApp(CoachScreens):
         modes = "".join(f'<button class="chip{" on" if f["mode"] == m else ""}" data-act="mode" data-arg="{m}">{svg("ball" if m == "player" else "board")}{esc(tr("start.mode_" + m))}</button>'
                         for m in ("player", "coach"))
         mode = f'<div class="panel a-mode"><div class="muted small">{esc(tr("start.mode"))}</div><div class="tabs">{modes}</div></div>'
+        fields = []
+        for key in ("first", "last"):
+            invalid = ""
+            if self.check_names:
+                invalid = ' aria-invalid="false"' if f[key].strip() else ' aria-invalid="true"'
+            fields.append(f'<input name="{key}" value="{esc(f[key])}" placeholder="{esc(tr("start." + key))}" autocomplete="off" required{invalid}>')
         name = (f'<div class="panel a-name"><div class="muted small">{esc(tr("start.name_coach" if coach else "start.name"))}</div><div class="row">'
-                f'<input name="first" value="{esc(f["first"])}" placeholder="{esc(tr("start.first"))}" autocomplete="off">'
-                f'<input name="last" value="{esc(f["last"])}" placeholder="{esc(tr("start.last"))}" autocomplete="off">'
+                f'{"".join(fields)}'
                 f'<button class="btn icon" data-partial="random_name" title="{esc(tr("start.random_name_tip"))}" aria-label="{esc(tr("start.random_name"))}">{svg("dice")}</button></div></div>')
         items = []
         for c in sorted(d.countries.values(), key=lambda c: c["name_ru" if lang == "ru" else "name_en"]):
@@ -291,20 +297,26 @@ class WebApp(CoachScreens):
 
     def a_start(self, _):
         f = self.form
+        first, last = f["first"].strip(), f["last"].strip()
+        if not first or not last:
+            self.check_names = True
+            self._out["toast"] = tr("start.names_required")
+            self._out["focus"] = "first" if not first else "last"
+            return
+        name = f"{first} {last}"
         if not f["nat"]:
             self._out["toast"] = tr("web.pick_country"); return
         if f["mode"] == "coach":                      # сразу тренер: без академии - прямо к предложениям клубов
-            name = " ".join(x for x in (f["first"].strip(), f["last"].strip()) if x) or tr("start.name_default_coach")
             self.career = Career.new_coach(self.d, name, f["nat"], int(f["age"]), lang=i18n.LANG)
             self.save(); self.go("coach_offers"); return
         if not f["pos"]:
             self._out["toast"] = tr("web.pick_pos"); return
-        name = " ".join(x for x in (f["first"].strip(), f["last"].strip()) if x) or tr("start.name_default")
         h = max(HEIGHT_MIN, min(HEIGHT_MAX, int(f["height"])))
         self.career = Career(self.d, name, f["nat"], f["pos"], 1, lang=i18n.LANG, foot=f["foot"], height=h)
         self.go("summary")
 
     def a_home(self, _):
+        self.check_names = False
         self.go("start")
 
     # ------------------------------------------------------------------ сводка и академия

@@ -29,7 +29,12 @@ def run(lang="ru", shots=False):
     assert visible, "поиск ничего не нашёл"
     st.list.setCurrentRow(visible[0]); st.pos_group.buttons()[-1].click()
     assert st.btn_next.isEnabled(); snap("1b_start_filled")
+    st.btn_next.click()
+    assert w.page is st and st.first.styleSheet() and st.last.styleSheet()
+    st.first.setText("Alex"); st.last.setText("  "); st.btn_next.click()
+    assert w.page is st and not st.first.styleSheet() and st.last.styleSheet()
     st._random_name(); assert len(st.player_name().split()) >= 2, st.player_name()
+    assert not st.first.styleSheet() and not st.last.styleSheet()
     st.first.setText("Алишер" if lang == "ru" else "Alisher"); st.last.setText("Ахметов" if lang == "ru" else "Akhmetov"); st.btn_next.click()
     assert isinstance(w.page, pages.SummaryPage); snap("2_summary")
     assert w.career.name == ("Алишер Ахметов" if lang == "ru" else "Alisher Akhmetov")

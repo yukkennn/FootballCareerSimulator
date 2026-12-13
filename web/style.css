@@ -73,6 +73,7 @@ p { margin: 0; }
 input:not([type]), input[type=search] { font: inherit; font-size: 16px; color: var(--text); background: var(--panel2); border: 1px solid var(--line2);
   border-radius: 10px; padding: 10px 12px; min-height: 44px; width: 100%; outline: none; }
 input:focus { border-color: var(--accent); }
+.a-name input[aria-invalid="true"] { border-color: var(--red); box-shadow: 0 0 0 1px var(--red); }
 input[type=range] { width: 100%; accent-color: var(--accent); height: 32px; }
 .chip { font: inherit; font-size: 13px; color: var(--muted); background: var(--panel2); border: 1px solid var(--line2); border-radius: 999px;
   padding: 7px 12px; cursor: pointer; white-space: nowrap; }

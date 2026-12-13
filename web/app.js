@@ -139,6 +139,7 @@ async function act(name, arg, busy) {
     const res = JSON.parse(app.act(name, arg || "", JSON.stringify(collectForm())));
     draw(res.html);
     window.scrollTo(0, res.scroll === "top" ? 0 : keep);
+    if (res.focus) root.querySelector(`input[name="${res.focus}"]`)?.focus();
     if (res.toast) toast(res.toast);
     if (res.download) download(res.download);
     if (res.llm) writeStory(res.llm);
@@ -157,7 +158,8 @@ function partial(name) {
     const el = root.querySelector(sel); if (el) el.innerHTML = html;
   }
   for (const [k, v] of Object.entries(res.set || {})) {
-    const el = root.querySelector(`input[name="${k}"]`); if (el) el.value = v;
+    const el = root.querySelector(`input[name="${k}"]`);
+    if (el) { el.value = v; updateNameValidity(el); }
   }
   if (res.save) syncfs(false);
 }
@@ -203,8 +205,12 @@ root.addEventListener("change", (e) => {
     el.files[0].text().then((text) => act("import_save", text));
   }
 });
+function updateNameValidity(el) {
+  if (el.matches(".a-name input[aria-invalid]")) el.setAttribute("aria-invalid", String(!el.value.trim()));
+}
 root.addEventListener("input", (e) => {
   const el = e.target;
+  updateNameValidity(el);
   if (el.dataset.live) { const t = root.querySelector(el.dataset.live); if (t) t.textContent = el.value; }
   if (el.dataset.filter) {
     const q = el.value.trim().toLowerCase();

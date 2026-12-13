@@ -55,8 +55,15 @@ def run(lang):
     app = WebApp()
     act(app, "lang", lang)
     assert "natlist" in app.render()
-    out = act(app, "start")
-    assert out.get("toast"), "без страны старт не должен проходить"
+    assert 'aria-invalid="true"' not in app.render()
+    for mode in ("coach", "player"):
+        act(app, "mode", mode)
+        for first, last, focus, count in ((" ", "", "first", 2), ("", "Li", "first", 1), ("Ana", " ", "last", 1)):
+            out = act(app, "start", form={"first": first, "last": last, "pos": "LW", "nat": "BRA"})
+            assert app.view == "start" and app.career is None
+            assert out["focus"] == focus and out["html"].count('aria-invalid="true"') == count
+    out = act(app, "start", form={"first": "Ana", "last": "Li", "nat": ""})
+    assert out["toast"] == tr("web.pick_country")
     form = {"first": "Иван", "last": "Тестов", "nat": "BRA", "pos": "LW", "foot": "R", "height": "180"}
     app._take_form(json.dumps(form))
     p = json.loads(app.partial("phys", json.dumps(form)))
@@ -132,7 +139,7 @@ def run_coach(lang, seasons=6):
     """Тренерская карьера: досрочное завершение -> тренер, все вкладки, сделки в окнах, середина сезона, итоги, загрузка."""
     app = WebApp()
     act(app, "lang", lang)
-    form = {"first": "", "last": "", "nat": "ESP", "pos": "CM", "foot": "B", "height": "178"}
+    form = {"first": "Ana", "last": "Ruiz", "nat": "ESP", "pos": "CM", "foot": "B", "height": "178"}
     app._take_form(json.dumps(form)); act(app, "start", "", form)
     act(app, "to_academy"); act(app, "academy", app.career.academy_ids[0])
     for _ in range(4):
