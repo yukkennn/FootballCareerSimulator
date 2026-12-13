@@ -1077,6 +1077,7 @@ class World:
                 for t, o, s in ((a, b, sc), (b, a, flip(sc))):
                     infos[t]["games"] += 1
                     infos[t]["finals"] = {"stage": "SF", "vs": o, "score": s, "won": t == w}
+                    infos[t]["final_path"] = [infos[t]["finals"]]
                     stage[t] = "SF"
                 fin.append(w)
             a, b = fin
@@ -1084,6 +1085,7 @@ class World:
             for t, o, s in ((a, b, sc), (b, a, flip(sc))):
                 infos[t]["games"] += 1
                 infos[t]["finals"] = {"stage": "W" if t == w else "F", "vs": o, "score": s, "won": t == w}
+                infos[t]["final_path"].append(dict(infos[t]["finals"], stage="F"))
                 stage[t] = "W" if t == w else "F"
             res["nat"]["UNL"] = {"field": finals, "stage": stage, "winner": w, "res": {}}
         for c, inf in infos.items():

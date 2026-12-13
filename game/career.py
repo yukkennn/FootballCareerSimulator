@@ -4,7 +4,8 @@ from .player import Player, clamp
 from .positions import GROUP, XI_SLOTS
 from .world import World, sigmoid, poisson, binom, SENS
 from .stats import (produce, clean_sheets, season_rating, club_team_points, nat_points, ballon_points, BDO_APPEAL, W_ATT,
-                    award_match_rate, award_late_stage, rank_ballon, ballot_row)
+                    award_evidence, award_participation, club_award_results, competition_performance, national_award_result,
+                    national_finals_comp, rank_ballon, ballot_row)
 from . import stars as stars_mod
 
 START_YEAR = 2026
@@ -204,7 +205,7 @@ class Career:
         if youth:
             mu = self._youth_season(rec, res, team_comps, share, ovr, attrs, team, score, add_trophy)
         else:
-            mu = self._senior_season(rec, team_comps, share, ovr, attrs, team_eff, add_trophy)
+            mu, club_performances = self._senior_season(rec, team_comps, share, ovr, attrs, team_eff, add_trophy)
         for k in ("games", "goals", "assists", "cs"):
             rec[k] = sum(c[k] for c in rec["comps"])
         cs_perf = (rec["cs"] - mu[2]) / max(4.0, mu[2])
@@ -219,12 +220,13 @@ class Career:
         perf = clamp(perf, -1.0, 1.5)
 
         # --- сборная (результаты сборной показываются всегда, даже без вызова)
-        stages = self._national(res, rec, ovr, attrs, add_trophy)
+        stages, national_performances, national_results = self._national(res, rec, ovr, attrs, add_trophy)
 
         # --- звёзды мира и награды
         star_out = stars_mod.simulate(self.stars, w, res, rng)
         if not youth:
-            self._awards(rec, res, team_comps, star_out, stages, ovr)
+            self._awards(rec, res, team_comps, star_out, stages, ovr,
+                         club_performances, national_performances, national_results)
 
         # --- рост
         p.grow(rng, share, score / 100.0, perf, inj_hit, rec["rating"], p_start)
@@ -314,14 +316,17 @@ class Career:
         p, rng, d = self.player, self.rng, self.d
         mg = ma = mc = 0.0
         played = {}
+        performances = []
         for c in team_comps:
             code = c["code"]
             sh = share * 0.8 if code in ("cup", "league_cup") else (min(1.0, share + 0.1) if code == "supercup" else share)
-            n = binom(rng, c["team_games"], clamp(sh, 0.0, 0.97))
-            g, a, mu_g, mu_a = produce(rng, p.pos, ovr, team, c["opp"], n, attrs, style=p.style())
-            k, mu_k = clean_sheets(rng, n, team, c["opp"]) if GROUP[p.pos] in ("GK", "DEF") else (0, 0.0)
+            perf = competition_performance(rng, p.pos, ovr, team, c, clamp(sh, 0.0, 0.97),
+                                           self.world.team_ovr, attrs, style=p.style())
+            n, g, a, k = (perf[key] for key in ("games", "goals", "assists", "cs"))
+            mu_g, mu_a, mu_k = perf["expected"]
             mg += mu_g; ma += mu_a; mc += mu_k
-            rec["comps"].append(self._comp_entry(c, n, g, a, k))
+            rec["comps"].append(dict(self._comp_entry(c, n, g, a, k), late_matches=perf["matches"]))
+            performances.append(perf)
             played[code] = n
         lg = team_comps[0]
         r = lg["result"]
@@ -343,7 +348,7 @@ class Career:
                 add_trophy("domestic", code, c["name_en"], c["name_ru"])
             else:
                 add_trophy("euro", code, c["name_en"], c["name_ru"])
-        return mg, ma, mc
+        return (mg, ma, mc), performances
 
     def _youth_season(self, rec, res, team_comps, share, ovr, attrs, team, score, add_trophy):
         """Академия (15-17 лет): своя молодёжная лига; основная команда - только если вызвали на кубок или дебют в лиге."""
@@ -405,7 +410,7 @@ class Career:
 
     def _national(self, res, rec, ovr, attrs, add_trophy):
         """Сборная за сезон. Итоги сборной в турнирах записываются всегда; статистика игрока - если его вызвали.
-        -> список (турнир, стадия) финальных турниров, где игрок сыграл (для очков Золотого мяча)."""
+        Возвращает стадии, статистику финальных турниров и зачтённые результаты сборной."""
         p, w, rng, d = self.player, self.world, self.rng, self.d
         nat = self.nat
         nov = w.nat_ovr(nat)
@@ -416,30 +421,38 @@ class Career:
         called = rng.random() < pc
         sn = sigmoid((ovr - (nov - 1)) / 3.0)
         caps = goals = assists = 0
-        stages, tours = [], []
+        stages, tours, performances, results = [], [], [], []
+        share = clamp(0.3 + 0.65 * sn, 0.15, 0.95) if called else 0
         for e in res["nat_season"].get(nat, []):
-            apps = binom(rng, e["games"], clamp(0.3 + 0.65 * sn, 0.15, 0.95)) if called else 0
+            finals = national_finals_comp(e)
+            other_games = e["games"] - (finals["team_games"] if finals else 0)
+            apps = binom(rng, other_games, share) if called else 0
             g, a, *_ = produce(rng, p.pos, ovr, nov, e["opp"] or nov, apps, attrs, 0.9, p.style())
-            caps += apps; goals += g; assists += a
+            perf = None
             comp = d.comps.get(e["code"], {})
-            rec["nat_comps"].append({"kind": e["kind"], "code": e["code"], "year": e["year"], "games": apps, "goals": g, "assists": a,
-                                     "team_games": e["games"], "info": e["info"]})
-            st = None
-            if e["kind"] == "final":
-                st = e["info"]["stage"]
-            elif e["kind"] == "unl" and e["info"].get("finals"):
-                st = e["info"]["finals"]["stage"]
-            if called and st:
-                if apps > 0:
+            if called and finals:
+                perf = competition_performance(rng, p.pos, ovr, nov, finals, share, w.nat_ovr, attrs, 0.9, p.style())
+                performances.append(perf)
+                apps += perf["games"]; g += perf["goals"]; a += perf["assists"]
+                st = finals["result"]["stage"]
+                if perf["games"]:
                     stages.append((e["code"], st))
+                    if award_participation(perf["games"], finals["team_games"]):
+                        result = national_award_result(e["code"], finals["result"], comp)
+                        if result["points"]:
+                            results.append(result)
+                    if st == "W":
+                        add_trophy("national", e["code"], comp["name_en"], comp["name_ru"])
                 if e["kind"] == "final":
                     tours.append({"code": e["code"], "stage": st, "games": apps, "goals": g, "assists": a})
-                if st == "W":
-                    add_trophy("national", e["code"], comp.get("name_en", e["code"]), comp.get("name_ru", e["code"]))
+            caps += apps; goals += g; assists += a
+            rec["nat_comps"].append({"kind": e["kind"], "code": e["code"], "year": e["year"], "games": apps, "goals": g, "assists": a,
+                                     "team_games": e["games"], "info": e["info"],
+                                     "late_matches": perf["matches"] if perf else []})
         rec["intl"] = {"called": called, "caps": caps, "goals": goals, "assists": assists, "tournaments": tours}
-        return stages
+        return stages, performances, results
 
-    def _awards(self, rec, res, team_comps, star_out, stages, ovr):
+    def _awards(self, rec, res, team_comps, star_out, stages, ovr, club_performances, national_performances, national_results):
         rng, p, w, d = self.rng, self.player, self.world, self.d
         lid = rec["league"]
         league = d.leagues[lid]
@@ -475,12 +488,10 @@ class Career:
         club_pts = club_team_points(team_comps, ls, league["tier"]) if rec["games"] >= 0.35 * max(1, tg_total) else 0.0
         pts = ballon_points(p.pos, rec["games"], rec["goals"], rec["assists"], rec["cs"], ls, ovr, club_pts + nat_points(stages))
         rec["bdo_pts"] = pts
-        late = sum(award_late_stage(p.pos, c, perf["games"], perf["goals"], perf["assists"], perf["cs"])
-                   for c, perf in zip(team_comps, rec["comps"]))
+        results = club_award_results(team_comps, club_performances, ls, league["tier"]) + national_results
+        evidence = award_evidence(p.pos, club_performances + national_performances, results)
         me = {"me": True, "name": p.name, "nat": self.nat, "club": rec["club"], "pos": p.pos, "goals": rec["goals"],
-              "assists": rec["assists"], "apps": rec["games"], "ls": ls, "ovr": ovr, "award_late": late,
-              "award_rate": award_match_rate(p.pos, rec["games"], rec["goals"], rec["assists"], rec["cs"]),
-              "award_club": club_pts, "award_national": nat_points(stages)}
+              "assists": rec["assists"], "cs": rec["cs"], "apps": rec["games"], "ls": ls, "ovr": ovr, **evidence}
         ranked = rank_ballon([*star_out, me] if eligible else star_out, rng)
         rank = next((i + 1 for i, s in enumerate(ranked) if s.get("me")), None)
         rec["ballon"] = {"year": rec["year"] + 1, "rank": rank if rank and rank <= 30 else None,

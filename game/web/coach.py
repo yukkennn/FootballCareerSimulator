@@ -200,8 +200,9 @@ def best_coach_html(r, d):
         return ""
     rows = []
     for i, x in enumerate(bc["top"], 1):
-        club = d.clubs[x["club"]]["name"] if x["club"] in d.clubs else ""
-        rows.append(f'<tr class="{"me" if x["me"] else ""}"><td>{i}</td><td>{flag(x.get("nat"), d)}{esc(x["name"])}<div class="muted small">{esc(club)}</div></td>'
+        nation = x.get("national_team")
+        team = d.country_name(nation, i18n.LANG) if nation else d.clubs.get(x["club"], {}).get("name", "")
+        rows.append(f'<tr class="{"me" if x["me"] else ""}"><td>{i}</td><td>{flag(x.get("nat"), d)}{esc(x["name"])}<div class="muted small">{esc(team)}</div></td>'
                     f'<td>{x["pts"]:.1f}</td></tr>')
     extra = f'<div class="cap">{esc(tr("bc.my_rank", r=bc["rank"]))}</div>' if bc.get("rank") and bc["rank"] > 5 else ""
     breakdown = award_breakdown_html(bc["top"])

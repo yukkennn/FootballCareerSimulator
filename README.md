@@ -52,7 +52,7 @@ macOS / Linux: `./run.sh`.
    with a 1-in-10 chance of a foreign one; if your country has no league in the database, this is stated plainly: "a team from another league".
 3. Press "Play". After each period you get a report for every competition separately: league, cup, super cup, Champions League, Europa League,
    Conference League, Libertadores and so on (games, goals, assists, outcome, and the opponent and score when you were knocked out), the national team
-   (qualifying, play-offs, final tournament, Nations League), trophies, awards and a Ballon d'Or panel with the winner and the top three. Then 1-5 club offers with transfer fees.
+   (qualifying, play-offs, final tournament, Nations League), trophies and individual awards. Then 1-5 club offers with transfer fees.
 4. In the academy (ages 15-17) you play in the U-18 youth league; first-team results are shown only if you were called up for a cup or given a debut.
 5. The career ends by itself at 40. The "Retire" button is on the career screen and on the offers screen, and you can press it at any time.
 6. The game saves itself after every period (folder `~/.football_career_sim/saves`); load a save with the button on the start screen.
@@ -101,10 +101,23 @@ leagues through the "league path". A club knocked out of Champions League qualif
 one knocked out of Europa League qualifying drops to the Conference League, and a club that loses in Conference League qualifying is out of Europe
 for the season. Access list: `EURO_ACCESS` in `game/world.py`.
 
+The five-season association ranking determines each country's basic European places. The two associations with the best results in a single season each earn one extra Champions League place for the following season. Season points are averaged over the country's participating clubs, including those eliminated in qualifying. Club coefficients are used to seed the league-phase draw, which also takes opponents' associations into account. The season report shows how your club qualified and where it enters.
+
+## Season reports and competitions
+
+Player and coach reports show the winners of the main tournaments at a glance. Open **All winners** for the other competitions, including the top five domestic leagues. Club crests identify teams in standings, cup ties and award tables. Flags identify national teams and domestic competitions, and federation labels identify international competitions.
+
+League fixtures are split across the two halves of the season. A club's match history stays with the season it played, including after promotion or relegation. Super cups use the previous season's results and the format of the country. For example, Spain, Italy and Türkiye have four entrants, Colombia plays over two legs, and the UEFA Super Cup pairs the Champions League and Europa League holders.
+
+In a coaching career you can change tactics and rotation in either transfer window. Rotation affects fatigue, transfers change club strength, and scout salaries depend on the club budget. The winter checkpoint preserves the first half of the season when you reload. Expiring loans return players to their parent clubs before the next club choice.
+
 ## Awards
-The Ballon d'Or, the World Team of the Year and the best young player are contested between your player and 90 world stars
-(real ones at the start: Mbappé, Haaland, Yamal and others; later they age and new talents appear). Goals and assists
-(adjusted for league level), club and national-team trophies and the player's class all count. A high rating without stats and trophies no longer wins an award.
+
+**Ballon d'Or.** The game ranks its pool of world stars and the eligible career player each season and names the top 30. It assesses performance by position, including goals, assists and clean sheets relative to the opposition. It also counts individual contributions in quarter-finals, semi-finals and finals, club and national-team results, and player rating. A player must appear in at least a quarter of their team's matches in a competition to earn credit for its result. A trophyless player can still win on individual performance. The voting adjustment can change the winner only when a challenger starts within one point of the leader. Expand the points breakdown to compare the first five players.
+
+**World Coach of the Year.** In a coaching career, club managers earn points for competition results, league finish relative to expectations, and coaching skill. Coaches of continental club champions enter the ballot, as do the national coaches who win the World Cup or a continental championship. The top five have individual score breakdowns. National coaches take part in the award while the playable coaching career follows a club.
+
+Other player awards include the World Team of the Year and best young player.
 The league Team of the Season, Player of the Season and the Golden Boot depend on the average season rating and league goals.
 
 ## What's inside
@@ -113,7 +126,7 @@ The league Team of the Season, Player of the Season and the Golden Boot depend o
   `names.py` names for generated people; `ui/` desktop screens; `web/` web screens).
 - `data/football.db`, `assets/logos/`, `assets/flags/`: club database, crests and country flags (1214 clubs, 83 leagues, 211 countries; team ratings from EA FC 27, smaller UEFA leagues rated by hand from the UEFA coefficient).
 - `database/`, `tools/`, `data/`, `docs/DATA_SOURCES.md`: building the database, importing FC 27, Elo and EA FC ratings, downloading missing crests.
-- `tests/`: `balance.py` (mass career runs), `test_ui_flow.py` (headless desktop interface), `test_web_flow.py` (headless web interface),
+- `tests/`: `test_season_rules.py` (awards, competition rules, loans and saves), `balance.py` (mass career runs), `test_ui_flow.py` (headless desktop interface), `test_web_flow.py` (headless web interface),
   `test_diary_desktop.py` (desktop season diary with a stub instead of the AI), importer tests.
 
 ## Known limitations
@@ -215,7 +228,7 @@ macOS / Linux: `./run.sh`.
    с шансом 1/10 зарубежная; если в вашей стране нет лиги в базе, это честно подписано: «команда из другого чемпионата».
 3. Нажимайте «Сыграть». После каждого периода отчёт по каждому турниру отдельно: лига, кубок, суперкубок, Лига чемпионов, Лига Европы,
    Лига конференций, Либертадорес и т.д. (матчи, голы, передачи, итог, а при вылете соперник и счёт), сборная (отбор, стыки, финальный турнир,
-   Лига наций), трофеи, награды и плашка Золотого мяча с победителем и тройкой лучших. Затем 1-5 предложений клубов с ценой.
+   Лига наций), трофеи и индивидуальные награды. Затем 1-5 предложений клубов с ценой.
 4. В академии (15-17 лет) вы играете в молодёжной лиге U-18; результаты основной команды показываются, только если вас вызвали на кубок или дали дебютировать.
 5. Карьера заканчивается сама в 40 лет. Кнопка «Завершить карьеру» есть на экране карьеры и на экране предложений, нажать её можно в любой момент.
 6. Игра сохраняется сама после каждого периода (папка `~/.football_career_sim/saves`), загрузка кнопкой на стартовом экране.
@@ -263,10 +276,23 @@ macOS / Linux: `./run.sh`.
 Лиги Европы - в Лиге конференций, а проигравший в отборе Лиги конференций выбывает из еврокубков до следующего сезона. Распределение путёвок -
 `EURO_ACCESS` в `game/world.py`.
 
+Базовые квоты стран в еврокубках зависят от рейтинга ассоциаций за пять сезонов. Две страны с лучшим результатом за отдельный сезон получают ещё по одному месту в Лиге чемпионов на следующий сезон. Для этого очки страны делятся на число её клубов-участников, включая выбывших в квалификации. Клубные коэффициенты определяют посев при жеребьёвке общего этапа. При подборе соперников учитываются их ассоциации. В итогах сезона видно, за что клуб получил путёвку и с какого этапа начнёт турнир.
+
+## Итоги сезона и турниры
+
+В карьере игрока и тренера победители главных турниров видны сразу. Разверните **«Все победители»**, чтобы посмотреть остальные результаты, в том числе чемпионов пяти ведущих европейских лиг. Эмблемы клубов видны в таблицах лиг, кубковых матчах и списках номинантов. Рядом со сборными и внутренними турнирами стоят флаги стран, рядом с международными турнирами — названия федераций.
+
+Матчи чемпионата распределены между двумя половинами сезона. История матчей сохраняется и после повышения или вылета клуба. Состав участников суперкубков определяется по итогам прошлого сезона, а формат зависит от страны. Например, в Испании, Италии и Турции участвуют четыре клуба, в Колумбии играют два матча, а за Суперкубок УЕФА встречаются победители Лиги чемпионов и Лиги Европы.
+
+В карьере тренера тактику и ротацию можно менять в обоих трансферных окнах. Ротация влияет на усталость игроков, трансферы меняют силу клубов, а зарплаты скаутов зависят от бюджета. При загрузке зимнего сохранения результаты первой половины сезона сохраняются. По окончании аренды футболисты возвращаются в свои клубы до того, как тренер выберет место работы на следующий сезон.
+
 ## Награды
-Золотой мяч, символическая сборная мира и лучший молодой игрок разыгрываются между вашим игроком и 90 звёздами мира
-(на старте реальные: Мбаппе, Холанн, Ямаль и др.; потом они стареют, и появляются новые таланты). Учитываются голы и передачи
-(с поправкой на уровень лиги), трофеи клуба и сборной и класс игрока. Высокий рейтинг без статистики и трофеев награду больше не даёт.
+
+**Золотой мяч.** Каждый сезон игра составляет рейтинг мировых звёзд. Ваш футболист тоже участвует, если выполнил условия по возрасту и игровому времени. Первые 30 становятся номинантами. Игра оценивает выступление с учётом позиции, в том числе голы, передачи и сухие матчи с поправкой на силу соперников. Отдельно учитываются личный вклад в четвертьфиналах, полуфиналах и финалах, результаты клуба и сборной и рейтинг игрока. Чтобы получить очки за результат команды в турнире, нужно сыграть хотя бы в четверти её матчей в этом турнире. Выдающийся личный сезон может принести награду и без трофея. Поправка голосования может изменить победителя только при исходном отставании претендента от лидера не более чем на одно очко. В сводке можно раскрыть разбивку очков первой пятёрки.
+
+**Лучший тренер мира.** В тренерской карьере клубным тренерам начисляются очки за результаты в турнирах, место в лиге относительно ожиданий и тренерское мастерство. В число претендентов попадают тренеры победителей континентальных клубных турниров, а также тренеры сборных, выигравших чемпионат мира или своего континента. Для каждого из первой пятёрки доступна разбивка очков. Сам игрок в тренерской карьере руководит клубом.
+
+Среди других индивидуальных наград есть символическая сборная мира и приз лучшему молодому игроку.
 Символическая сборная лиги, игрок сезона и Золотая бутса зависят от средней оценки за сезон и голов в лиге.
 
 ## Что внутри
@@ -275,7 +301,7 @@ macOS / Linux: `./run.sh`.
   `names.py` имена сгенерированных людей; `ui/` экраны для компьютера; `web/` экраны сайта).
 - `data/football.db`, `assets/logos/`, `assets/flags/`: база клубов, эмблемы и флаги стран (1214 клубов, 83 лиги, 211 стран; рейтинги команд из EA FC 27, у небольших лиг УЕФА ручная оценка по коэффициенту УЕФА).
 - `database/`, `tools/`, `data/`, `docs/DATA_SOURCES.md`: сборка базы, импорт FC 27, Elo, рейтингов EA FC, докачка эмблем.
-- `tests/`: `balance.py` (массовый прогон карьер), `test_ui_flow.py` (десктопный интерфейс без экрана), `test_web_flow.py` (веб-интерфейс без браузера),
+- `tests/`: `test_season_rules.py` (награды, правила турниров, аренды и сохранения), `balance.py` (массовый прогон карьер), `test_ui_flow.py` (десктопный интерфейс без экрана), `test_web_flow.py` (веб-интерфейс без браузера),
   `test_diary_desktop.py` (дневник сезона в версии для компьютера, нейросеть заменена заглушкой), тесты импортёров.
 
 ## Честно об ограничениях

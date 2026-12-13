@@ -56,8 +56,31 @@ def award_breakdown_lines(top):
         parts = entry.get("parts")
         if not parts:
             continue
-        details = " · ".join(f"{tr('vote.' + key)} {points:+.1f}" for key, points in parts.items())
-        lines.append((f"{place}. {entry['name']} — {entry['pts']:.1f}", details))
+        details = [" · ".join(f"{tr('vote.' + key)} {points:+.1f}" for key, points in parts.items())]
+        evidence = entry.get("award_evidence")
+        if evidence:
+            defensive = entry.get("pos") in ("GK", "CB", "LB", "RB")
+            stats = tr("vote.match_stats", **evidence)
+            if defensive:
+                stats += " · " + tr("vote.clean_sheets", n=evidence["cs"])
+            details.append(stats)
+            matches = evidence["matches"]
+            if matches:
+                counts = {key: sum(match[key] for match in matches) for key in ("minutes", "goals", "assists", "cs")}
+                stats = tr("vote.late_stats", n=len(matches), **counts)
+                if defensive:
+                    stats += " · " + tr("vote.clean_sheets", n=counts["cs"])
+                details.append(stats)
+        results = evidence["results"] if evidence else entry.get("results", [])
+        competitions = []
+        for result in results:
+            name = trophy_name(result)
+            finish = stage(result["stage"]) if result["stage"] else tr("vote.league_place", n=result["rank"])
+            points = result["points"] * (0.75 if evidence else 1)
+            competitions.append(f"{name} ({finish}) +{points:.1f}")
+        if competitions:
+            details.append(" · ".join(competitions))
+        lines.append((f"{place}. {entry['name']} — {entry['pts']:.1f}", "\n".join(details)))
     return lines
 
 def stage(code):

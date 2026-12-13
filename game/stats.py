@@ -8,7 +8,7 @@ from collections import defaultdict
 from statistics import median
 from .player import clamp
 from .positions import GOAL_RATE, ASSIST_RATE, RATE_SENS
-from .world import poisson
+from .world import binom, poisson
 
 def rates(pos, ovr, team, opp, attrs=None):
     """Ожидаемые голы и передачи за матч. team - OVR своей команды, opp - средний OVR соперников."""
@@ -80,24 +80,40 @@ NAT_PTS = {"WC": {"W": 30, "F": 16, "SF": 10, "QF": 4, "R16": 1}, "EURO": {"W": 
 
 def club_team_points(comps, ls, tier=1):
     """Очки за успехи клуба: comps - турниры клуба (world.club_comps)."""
+    return sum(club_result_points(c, ls, tier) for c in comps)
+
+def club_result_points(comp, ls, tier=1):
     lf = ls / 100.0
-    t = 0.0
-    for c in comps:
-        r, code = c["result"], c["code"]
-        if code == "league":
-            if r["rank"] == 1:
-                t += (14 if tier == 1 else 2) * lf
-            elif r["rank"] <= 4 and tier == 1:
-                t += 2 * lf
-        elif code == "cup":
-            t += {"W": 4, "F": 1}.get(r.get("stage"), 0) * lf
-        elif code == "league_cup":
-            t += 1.5 * lf if r.get("stage") == "W" else 0
-        elif code == "supercup":
-            t += 1 * lf if r.get("stage") == "W" else 0
-        elif code in CONT_PTS:
-            t += CONT_PTS[code].get(r.get("stage"), 0)
-    return t
+    r, code = comp["result"], comp["code"]
+    stage = r.get("stage")
+    if code == "league":
+        if r["rank"] == 1:
+            return (14 if tier == 1 else 2) * lf
+        return 2 * lf if r["rank"] <= 4 and tier == 1 else 0.0
+    if code == "cup":
+        return {"W": 4, "F": 1}.get(stage, 0) * lf
+    if code in ("league_cup", "supercup"):
+        return (1.5 if code == "league_cup" else 1) * lf if stage == "W" else 0.0
+    return CONT_PTS.get(code, {}).get(stage, 0.0)
+
+
+def club_award_result(comp, ls, tier):
+    result = comp["result"]
+    stage = result.get("stage")
+    if comp["code"] == "league":
+        stage = "W" if result["rank"] == 1 else None
+    return {"code": comp["code"], "name_en": comp["name_en"], "name_ru": comp["name_ru"],
+            "stage": stage, "rank": result.get("rank"), "points": club_result_points(comp, ls, tier)}
+
+
+def club_award_results(comps, performances, ls, tier):
+    return [club_award_result(comp, ls, tier) for comp, perf in zip(comps, performances)
+            if award_participation(perf["games"], comp["team_games"])
+            and club_result_points(comp, ls, tier)]
+
+
+def award_participation(games, team_games):
+    return games >= max(1, math.ceil(0.25 * team_games))
 
 def nat_points(stages):
     """stages: [(код турнира, стадия)] сборной за сезон."""
@@ -112,27 +128,94 @@ def ballon_points(pos, apps, goals, assists, cs, ls, ovr, team_pts):
     return round(ind + team_pts + (ovr - 80) * 1.2, 1)
 
 
-def award_match_rate(pos, games, goals, assists, clean):
+DEFENCE_SHARE = {"GK": 1.0, "CB": 0.6, "LB": 0.35, "RB": 0.35}
+LATE_STAGE_WEIGHT = {"QF": 0.55, "SF": 0.8, "F": 1.0}
+LATE_COMP_WEIGHT = {"UCL": 1.0, "UEL": 0.75, "UECL": 0.55, "LIB": 0.9, "SUD": 0.55,
+                    "ACLE": 0.65, "CCC": 0.55, "cup": 0.45, "league_cup": 0.3, "WC": 1.15, "EURO": 0.95,
+                    "CA": 0.9, "AFCON": 0.7, "ASIAN": 0.65, "GOLD": 0.5, "OFCNC": 0.35, "UNL": 0.45}
+
+
+def award_match_rate(pos, games, goals, assists, clean, expected_clean=None):
     """Относительная результативность с поправкой на обычные показатели позиции."""
     if not games:
         return 0.0
     attack = (goals + 0.7 * assists) / (games * BENCH[pos]) if pos != "GK" else 0.0
-    defence = clean / (0.30 * games)
-    weight = {"GK": 0.0, "CB": 0.4, "LB": 0.65, "RB": 0.65}.get(pos, 1.0)
-    return weight * attack + (1 - weight) * defence
+    weight = DEFENCE_SHARE.get(pos, 0.0)
+    if not weight:
+        return attack
+    expected = expected_clean if expected_clean is not None else 0.30 * games
+    # Смешиваем базовую долю и ожидание для этой команды; сглаживание сдерживает короткие серии.
+    defence = (clean + 3.6) / (0.15 * games + 0.5 * expected + 3.6)
+    return (1 - weight) * attack + weight * defence
 
 
-def award_late_stage(pos, comp, games, goals, assists, clean):
-    """Оценка вклада по статистике турнира и доле матчей поздних стадий."""
-    scale = {"UCL": 1.0, "UEL": 0.75, "UECL": 0.55, "LIB": 0.85,
-             "SUD": 0.55, "ACLE": 0.65, "CCC": 0.55, "cup": 0.45, "league_cup": 0.3}.get(comp["code"], 0)
-    if not scale or not games:
-        return 0.0
-    late = sum({"QF": 0.55, "SF": 0.8, "F": 1.0}.get(match["stage"], 0)
-               * len(match["score"].get("legs") or [match["score"]["g"]])
-               for match in comp["result"].get("path", []) if match.get("score"))
-    participation = games / max(1, comp["team_games"])
-    return scale * late * participation * clamp(award_match_rate(pos, games, goals, assists, clean), 0, 3)
+def competition_performance(rng, pos, ovr, team, comp, share, opponent_ovr, attrs=None, mult=1.0, style=None):
+    """Симулирует известные матчи плей-офф отдельно, затем добавляет остальной турнир."""
+    fixtures = [(match["stage"], match["vs"], score)
+                for match in comp["result"].get("path", [])
+                if match["stage"] in LATE_STAGE_WEIGHT and match.get("score")
+                for score in (match["score"].get("legs") or [match["score"]["g"]])]
+    opp = comp["opp"] or team
+    games = binom(rng, max(0, comp["team_games"] - len(fixtures)), share)
+    goals, assists, mu_g, mu_a = produce(rng, pos, ovr, team, opp, games, attrs, mult, style)
+    defensive = pos in DEFENCE_SHARE
+    clean, mu_clean = clean_sheets(rng, games, team, opp) if defensive else (0, 0.0)
+    matches = []
+    for stage, rival, (scored, conceded) in fixtures:
+        if rng.random() >= share:
+            continue
+        minutes = rng.randint(60, 90) if rng.random() < 0.8 else rng.randint(15, 59)
+        opponent = opponent_ovr(rival)
+        g, a, eg, ea = produce(rng, pos, ovr, team, opponent, 1, attrs, mult * minutes / 90, style)
+        g = min(g, scored)
+        a = min(a, scored - g)
+        cs = int(defensive and conceded == 0 and minutes >= 60)
+        games += 1
+        goals += g
+        assists += a
+        clean += cs
+        mu_g += eg
+        mu_a += ea
+        mu_clean += cs_rate(team, opponent) if defensive and minutes >= 60 else 0
+        matches.append({"code": comp["code"], "stage": stage, "vs": rival, "minutes": minutes,
+                        "goals": g, "assists": a, "cs": cs})
+    return {"games": games, "goals": goals, "assists": assists, "cs": clean, "matches": matches,
+            "expected": (mu_g, mu_a, mu_clean)}
+
+
+def award_late_stage(pos, matches):
+    defence = DEFENCE_SHARE.get(pos, 0.0)
+    return sum(LATE_COMP_WEIGHT[match["code"]] * LATE_STAGE_WEIGHT[match["stage"]]
+               * ((1 - defence) * (1.45 * match["goals"] + match["assists"])
+                  + defence * (0.45 * match["minutes"] / 90 + 0.9 * match["cs"]))
+               for match in matches if match["code"] in LATE_COMP_WEIGHT)
+
+
+def national_award_result(code, info, comp):
+    stage = info.get("stage")
+    return {"code": code, "name_en": comp["name_en"], "name_ru": comp["name_ru"], "stage": stage,
+            "points": NAT_PTS.get(code, {}).get(stage, 0.0)}
+
+
+def national_finals_comp(event):
+    info = event["info"]
+    if event["kind"] == "final":
+        return {"code": event["code"], "team_games": event["games"], "opp": event["opp"], "result": info}
+    if event["kind"] == "unl" and info.get("final_path"):
+        return {"code": "UNL", "team_games": len(info["final_path"]), "opp": event["opp"],
+                "result": {"path": info["final_path"], "stage": info["finals"]["stage"]}}
+    return None
+
+
+def award_evidence(pos, performances, results):
+    totals = {key: sum(p[key] for p in performances) for key in ("games", "goals", "assists", "cs")}
+    matches = [match for p in performances for match in p["matches"]]
+    return {
+        "award_rate": award_match_rate(pos, totals["games"], totals["goals"], totals["assists"], totals["cs"],
+                                       sum(p["expected"][2] for p in performances)),
+        "award_late": award_late_stage(pos, matches),
+        "award_evidence": dict(totals, matches=matches, results=results),
+    }
 
 
 def rank_ballon(candidates, rng):
@@ -148,21 +231,28 @@ def rank_ballon(candidates, rng):
         relative = player["award_rate"] / centre
         workload = min(1.08, math.sqrt(player["apps"] / 42))
         league = 0.4 + 0.6 * player["ls"] / 100
+        results = player["award_evidence"]["results"]
         parts = {
             "performance": round(38 * math.log1p(clamp(relative, 0, 5)) * workload * league, 1),
-            "late": round(min(9.0, player["award_late"]), 1),
-            "club": round(0.75 * player["award_club"], 1),
-            "national": round(0.75 * player["award_national"], 1),
+            "deciding": round(min(9.0, player["award_late"]), 1),
+            "titles": round(0.75 * sum(r["points"] for r in results if r["stage"] == "W"), 1),
+            "progress": round(0.75 * sum(r["points"] for r in results if r["stage"] != "W"), 1),
             "ovr": round((player["ovr"] - 80) * 0.55, 1),
         }
-        total = sum(parts.values())
-        variation = total * rng.gauss(0, 0.04)
-        parts["vote"] = round(variation, 1)
-        ranked.append((total + variation, dict(player, pts=round(total + variation, 1), parts=parts)))
-    return [player for _, player in sorted(ranked, key=lambda entry: -entry[0])]
+        ranked.append(dict(player, pts=round(sum(parts.values()), 1), parts=parts))
+    if not ranked:
+        return ranked
+    leader = max(player["pts"] for player in ranked)
+    for player in ranked:
+        difference = round(leader - player["pts"], 1)
+        variation = round(rng.uniform(0, 1), 1) if difference <= 1 else 0.0
+        player["parts"]["vote"] = variation
+        player["pts"] = round(player["pts"] + variation, 1)
+    ranked.sort(key=lambda player: (-player["pts"], player["parts"]["vote"]))
+    return ranked
 
 
 def ballot_row(player):
-    return {key: player[key] for key in ("name", "nat", "club", "pos", "goals", "assists", "pts", "parts")} | {
+    return {key: player[key] for key in ("name", "nat", "club", "pos", "goals", "assists", "pts", "parts", "award_evidence")} | {
         "me": bool(player.get("me"))
     }

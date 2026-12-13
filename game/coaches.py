@@ -7,12 +7,14 @@
 """
 import math
 from .player import clamp
-from .stats import club_team_points
+from .stats import club_award_result
 from . import stars as stars_mod
 
 START = 2026
 RETIRE = 70
 TOP_CLUBS = 36          # столько сильнейших клубов мира всегда имеют «известного» тренера
+CONTINENTAL_TITLES = ("UCL", "UEL", "UECL", "LIB", "SUD", "ACLE", "CCC")
+NATIONAL_TITLES = {"WC": 34, "EURO": 24, "CA": 20, "AFCON": 14, "ASIAN": 13, "GOLD": 9, "OFCNC": 6}
 # имя, страна, возраст в 2026, клуб, навык
 REAL = [
     ("Pep Guardiola", "ESP", 55, "eng-manchester-city", 92), ("Luis Enrique", "ESP", 56, "fra-paris-saint-germain", 91),
@@ -79,37 +81,77 @@ def _staff(c):
     rng = c.rng
     riv = c.coach["rivals"]
     mine = c.coach.get("club")
-    taken = {r["club"] for r in riv if r["club"]}
     for r in riv:                                         # клуб тренера-игрока занят им самим
         if r["club"] == mine:
             r["club"] = None
+    taken = {r["club"] for r in riv if r["club"]}
+    other = c.coach.setdefault("other_club_coaches", {})
+    other.pop(mine, None)
     free = sorted([r for r in riv if not r["club"]], key=lambda r: -r["skill"])
     for cid in _top_clubs(c):
         if cid in taken or cid == mine:
             continue
-        if free and rng.random() < 0.7:
+        if cid in other:
+            riv.append(other.pop(cid))
+        elif free and rng.random() < 0.7:
             r = free.pop(0); r["club"] = cid
         else:
             riv.append(_gen(c, cid))
         taken.add(cid)
 
+def continental_champions(res):
+    return list(dict.fromkeys(res["cont"][code]["winner"] for code in CONTINENTAL_TITLES if code in res["cont"]))
+
+
+def _national_candidates(c, res):
+    results = {}
+    for code, points in NATIONAL_TITLES.items():
+        if code in res["nat"]:
+            nation = res["nat"][code]["winner"]
+            comp = c.d.comps[code]
+            results.setdefault(nation, []).append({"code": code, "name_en": comp["name_en"], "name_ru": comp["name_ru"],
+                                                    "stage": "W", "points": points})
+    managers = c.coach.setdefault("national_coaches", {})
+    for nation, trophies in results.items():
+        if nation not in managers:
+            conf = c.d.countries[nation]["conf"]
+            managers[nation] = {"name": stars_mod.gen_name(c.rng, nation, conf), "nat": nation,
+                                "age": c.rng.randint(40, 60),
+                                "skill": round(clamp(c.world.nat_ovr(nation) + c.rng.gauss(0, 3), 55, 92), 1)}
+        manager = managers[nation]
+        parts = {"national": sum(t["points"] for t in trophies), "skill": (manager["skill"] - 70) * 0.1}
+        yield {"name": manager["name"], "nat": nation, "national_team": nation, "club": None,
+               "pts": round(sum(parts.values()), 1), "parts": parts, "results": trophies, "me": False}
+
+
 def season(c, res, exp, me_pts, me_parts=None):
     """Итоги сезона для тренеров мира. exp - {клуб: ожидаемое место} до сезона; me_pts - очки тренера-игрока.
     -> топ-5 [{name, club, pts, me}] и место игрока."""
-    w, rng, d = c.world, c.rng, c.d
+    w = c.world
     if "rivals" not in c.coach:
         init(c)
     rows = []
     mine = c.coach.get("club")
-    for r in c.coach["rivals"]:
-        cid = r["club"]
-        if not cid or cid not in w.club_league or cid == mine:     # в клубе тренера-игрока другого тренера нет
+    rivals = [r for r in c.coach["rivals"] if r["club"] in w.club_league and r["club"] != mine]
+    covered = {r["club"] for r in rivals}
+    other = c.coach.setdefault("other_club_coaches", {})
+    for cid in continental_champions(res):
+        if cid in covered or (cid == mine and me_parts is not None):
             continue
-        parts = point_breakdown(c, res, cid, exp.get(cid), r["skill"])
+        if cid not in other:
+            other[cid] = _gen(c, cid)
+        rivals.append(other[cid])
+    for r in rivals:
+        cid = r["club"]
+        target = exp.get(cid)
+        if target is None:
+            target = c.coaching().expected(cid)[0]
+        parts, results = coach_score(c, res, cid, target, r["skill"])
         rows.append({"name": r["name"], "nat": r["nat"], "club": cid, "pts": round(sum(parts.values()), 1),
-                     "parts": parts, "me": False})
+                     "parts": parts, "results": results, "me": False})
+    rows.extend(_national_candidates(c, res))
     rows.append({"name": c.name, "nat": c.nat, "club": c.coach["club"], "pts": round(me_pts, 1),
-                 "parts": me_parts, "me": True})
+                 "parts": me_parts, "results": coach_results(c, res, mine) if me_parts is not None else [], "me": True})
     rows.sort(key=lambda x: -x["pts"])
     rank = next(i for i, x in enumerate(rows, 1) if x["me"])
     return rows[:5], rank
@@ -118,15 +160,33 @@ def points(c, res, cid, exp_rank, skill):
     return sum(point_breakdown(c, res, cid, exp_rank, skill).values())
 
 def point_breakdown(c, res, cid, exp_rank, skill):
+    return coach_score(c, res, cid, exp_rank, skill)[0]
+
+
+def coach_results(c, res, cid):
     w, d = c.world, c.d
     comps = w.club_comps(res, cid)
+    league = d.leagues[comps[0]["lid"]]
+    ls = w.league_strength(league["country"])
+    return _club_results(comps, ls, league["tier"])
+
+
+def _club_results(comps, strength, tier):
+    results = [club_award_result(comp, strength, tier) for comp in comps]
+    return [result for result in results if result["points"]]
+
+
+def coach_score(c, res, cid, exp_rank, skill):
+    w, d = c.world, c.d
     lid = w.club_league[cid]
     league = d.leagues[lid]
     ls = w.league_strength(league["country"])
+    comps = w.club_comps(res, cid)
     lg = comps[0]["result"]
     over = ((exp_rank or lg["rank"]) - lg["rank"]) / max(1, lg["n"] - 1)
-    return {"club": club_team_points(comps, ls, league["tier"]),
-            "expectations": 20 * over * ls / 100.0, "skill": (skill - 70) * 0.1}
+    results = _club_results(comps, ls, league["tier"])
+    return ({"club": sum(result["points"] for result in results),
+             "expectations": 20 * over * ls / 100.0, "skill": (skill - 70) * 0.1}, results)
 
 def expectations(c, cc):
     """Ожидаемые места клубов тренеров мира (до начала сезона)."""
@@ -149,4 +209,10 @@ def evolve(c):
             r["club"] = None                                  # уволен или ушёл
         keep.append(r)
     c.coach["rivals"] = keep
+    for key in ("other_club_coaches", "national_coaches"):
+        managers = c.coach.get(key, {})
+        for team, manager in list(managers.items()):
+            manager["age"] += 1
+            if manager["age"] >= RETIRE:
+                del managers[team]
     _staff(c)

@@ -87,7 +87,8 @@ def award_breakdown_html(top):
     lines = award_breakdown_lines(top)
     if not lines:
         return ""
-    items = "".join(f'<div><b>{esc(label)}</b><div class="muted small">{esc(detail)}</div></div>' for label, detail in lines)
+    items = "".join(f'<div><b>{esc(label)}</b><div class="muted small">{"<br>".join(map(esc, detail.splitlines()))}</div></div>'
+                    for label, detail in lines)
     return f'<details class="sub"><summary>{esc(tr("vote.breakdown"))}</summary><div class="pad lines">{items}</div></details>'
 
 def ballon_html(b, d):

@@ -325,9 +325,10 @@ def best_coach_html(r, d):
          f"<table cellspacing='0' cellpadding='3' style='margin:0 12px'>"]
     for i, x in enumerate(bc["top"], 1):
         col = theme.AWARD if x["me"] else theme.TEXT
-        club = d.clubs[x["club"]]["name"] if x["club"] in d.clubs else ""
+        nation = x.get("national_team")
+        team = d.country_name(nation, i18n.LANG) if nation else d.clubs.get(x["club"], {}).get("name", "")
         h.append(f"<tr><td style='color:{theme.MUTED}'>{i}.</td><td style='color:{col}; font-weight:{700 if x['me'] else 400}'>"
-                 f"{escape(x['name'])}</td><td style='color:{theme.MUTED}'>{escape(club)}</td><td align='right'>{x['pts']:.1f}</td></tr>")
+                 f"{escape(x['name'])}</td><td style='color:{theme.MUTED}'>{escape(team)}</td><td align='right'>{x['pts']:.1f}</td></tr>")
     h.append("</table>")
     if bc.get("rank") and bc["rank"] > 5:
         h.append(f"<div style='margin:2px 12px; color:{theme.MUTED}'>{tr('bc.my_rank', r=bc['rank'])}</div>")

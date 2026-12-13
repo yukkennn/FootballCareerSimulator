@@ -11,9 +11,9 @@ import csv
 from .paths import DATA
 from .player import clamp
 from .positions import GROUP
-from .stats import (produce, clean_sheets, season_rating, club_team_points, nat_points, ballon_points,
-                    award_match_rate, award_late_stage)
-from .world import sigmoid, binom
+from .stats import (season_rating, club_team_points, nat_points, ballon_points, award_evidence, award_participation,
+                    club_award_results, competition_performance, national_award_result, national_finals_comp)
+from .world import sigmoid
 
 POOL = 90
 # Реальные игроки - в data/real_players.csv (tier: star - звёзды мира с первого сезона; prospect - перспективные игроки 16-22 лет;
@@ -208,9 +208,6 @@ def league_ga_pg(res, lid):
     t = res["tables"][lid]
     return sum(t["ga"].values()) / max(1, len(t["order"]) * t["games"])
 
-def nat_stage_list(res, nat):
-    return [(code, r["stage"][nat]) for code, r in res["nat"].items() if nat in r["stage"]]
-
 def simulate(pool, world, res, rng):
     """Сезон звёзд. -> список итогов (статистика, оценка, очки Золотого мяча)."""
     out, cache = [], {}
@@ -226,14 +223,14 @@ def simulate(pool, world, res, rng):
         apps = goals = assists = cs = 0
         lg = {"apps": 0, "goals": 0, "assists": 0, "cs": 0}
         tg_total = 0
-        late = 0.0
+        performances = []
         for c in comps:
             tg = c["team_games"]; tg_total += tg
-            n = binom(rng, tg, share * (0.8 if c["code"] in ("cup", "league_cup") else 1.0))
-            g, a, *_ = produce(rng, pos, ovr, team, c["opp"], n)
-            k = clean_sheets(rng, n, team, c["opp"])[0] if GROUP[pos] in ("GK", "DEF") else 0
+            perf = competition_performance(rng, pos, ovr, team, c,
+                                           share * (0.8 if c["code"] in ("cup", "league_cup") else 1), world.team_ovr)
+            performances.append(perf)
+            n, g, a, k = (perf[key] for key in ("games", "goals", "assists", "cs"))
             apps += n; goals += g; assists += a; cs += k
-            late += award_late_stage(pos, c, n, g, a, k)
             if c["code"] == "league":
                 lg = {"apps": n, "goals": g, "assists": a, "cs": k}
         league = comps[0]
@@ -242,17 +239,33 @@ def simulate(pool, world, res, rng):
         ls = world.league_strength(lcountry)
         tier = world.d.leagues[lid]["tier"]
         club_pts = club_team_points(comps, ls, tier) if apps >= 0.35 * tg_total else 0.0
-        nat_ovr = world.nat_ovr(s["nat"]) if s["nat"] in world.nat else 70
-        stages = [x for x in nat_stage_list(res, s["nat"]) if rng.random() < sigmoid((ovr - nat_ovr + 3) / 2.0)]
+        results = club_award_results(comps, performances, ls, tier)
+        nat = s["nat"]
+        stages = []
+        if nat in world.nat:
+            nat_ovr = world.nat_ovr(nat)
+            if rng.random() < sigmoid((ovr - nat_ovr + 5) / 2.0):
+                nat_share = 0.3 + 0.65 * sigmoid((ovr - nat_ovr + 1) / 3.0)
+                for event in res["nat_season"][nat]:
+                    finals = national_finals_comp(event)
+                    if not finals:
+                        continue
+                    perf = competition_performance(rng, pos, ovr, nat_ovr, finals, nat_share, world.nat_ovr, mult=0.9)
+                    performances.append(perf)
+                    code, stage = finals["code"], finals["result"]["stage"]
+                    if perf["games"]:
+                        stages.append((code, stage))
+                    if award_participation(perf["games"], finals["team_games"]):
+                        result = national_award_result(code, finals["result"], world.d.comps[code])
+                        if result["points"]:
+                            results.append(result)
         pts = ballon_points(pos, apps, goals, assists, cs, ls, ovr, club_pts + nat_points(stages))
         r = league["result"]
         lgames = max(1, league["team_games"])
         rating = season_rating(pos, apps, goals, assists, cs, ovr, league["opp"], r["rank"], r["n"], r["ga"] / lgames, league_ga_pg(res, lid))
         out.append({"id": s["id"], "name": s["name"], "nat": s["nat"], "pos": pos, "age": s["age"], "ovr": round(ovr), "club": cid,
                     "league": lid, "apps": apps, "goals": goals, "assists": assists, "cs": cs, "lg": lg, "lg_team_games": lgames,
-                    "rating": rating, "pts": pts, "ls": ls, "award_late": late,
-                    "award_rate": award_match_rate(pos, apps, goals, assists, cs),
-                    "award_club": club_pts, "award_national": nat_points(stages)})
+                    "rating": rating, "pts": pts, "ls": ls, **award_evidence(pos, performances, results)})
     return out
 
 def _age_one(s, rng):

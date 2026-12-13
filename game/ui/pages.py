@@ -485,7 +485,7 @@ def award_breakdown_html(top):
         return ""
     title = f"<div style='margin-top:6px; font-weight:700'>{tr('vote.breakdown')}</div>"
     return title + "".join(f"<div><b>{escape(label)}</b><br><span style='color:{theme.MUTED}; font-size:12px'>"
-                           f"{escape(detail)}</span></div>" for label, detail in lines)
+                           f"{'<br>'.join(map(escape, detail.splitlines()))}</span></div>" for label, detail in lines)
 
 def season_winners_html(s, d, expanded=False):
     rows = list(season_winner_names(s, d))

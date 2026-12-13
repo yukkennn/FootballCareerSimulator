@@ -11,9 +11,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from game.career import Career
 from game.data import GameData
 from game.euro_draw import draw_league_phase
-from game import squad
-from game.stats import award_late_stage, award_match_rate, rank_ballon
+from game import coaches, squad
+from game.stats import (award_late_stage, award_match_rate, club_award_results, competition_performance,
+                        national_finals_comp, rank_ballon)
 from game.text import award_breakdown_lines
+from game.web.coach import best_coach_html
 from game.web.report import season_winners_html
 from game.world import World, UEFA_QUALIFYING
 
@@ -26,17 +28,33 @@ class SeasonRules(unittest.TestCase):
     def test_ballon_compares_positions_and_shows_score_components(self):
         class NoNoise:
             @staticmethod
-            def gauss(mean, deviation):
-                return mean
+            def uniform(low, high):
+                return low
 
-        common = {"apps": 45, "ls": 100, "ovr": 88, "award_club": 0, "award_national": 0, "award_late": 0}
+        common = {"apps": 45, "ls": 100, "ovr": 88, "award_evidence": {"results": []}, "award_late": 0}
         keeper = dict(common, name="Keeper", pos="GK", award_rate=award_match_rate("GK", 45, 0, 0, 34))
         striker = dict(common, name="Striker", pos="ST", award_rate=award_match_rate("ST", 45, 19, 2, 0))
         ranked = rank_ballon([striker, keeper], NoNoise())
         self.assertEqual(ranked[0]["name"], "Keeper")
         self.assertEqual(ranked[0]["pts"], round(sum(ranked[0]["parts"].values()), 1))
-        self.assertEqual(len(award_breakdown_lines(ranked)), 2)
         self.assertEqual(award_breakdown_lines([{"name": "Old save"}]), [])
+
+    def test_ballon_vote_can_only_change_a_close_result(self):
+        class Vote:
+            def __init__(self):
+                self.draws = iter((0, 1))
+
+            def uniform(self, low, high):
+                return next(self.draws)
+
+        common = {"apps": 42, "ls": 100, "pos": "ST", "award_rate": 1, "award_late": 0,
+                  "award_evidence": {"results": []}}
+        star = dict(common, name="Leader", ovr=90)
+        close = dict(common, name="Close", ovr=89)
+        behind = dict(common, name="Behind", ovr=84)
+        ranked = rank_ballon([star, close, behind], Vote())
+        self.assertEqual([row["name"] for row in ranked], ["Close", "Leader", "Behind"])
+        self.assertEqual(ranked[2]["parts"]["vote"], 0)
 
     def test_award_breakdown_displays_the_first_five_places(self):
         top = [{"name": f"Nominee {place}", "pts": 10 - place, "parts": {"club": 10 - place}}
@@ -45,10 +63,49 @@ class SeasonRules(unittest.TestCase):
         self.assertEqual(labels, [f"{place}. Nominee {place} — {10 - place:.1f}" for place in range(1, 6)])
 
     def test_late_round_bonus_requires_playing_and_contributing(self):
-        final = {"code": "UCL", "team_games": 13, "result": {"path": [{"stage": "F", "score": {"g": [1, 0]}}]}}
-        self.assertGreater(award_late_stage("ST", final, 10, 7, 1, 0), 0)
-        self.assertEqual(award_late_stage("ST", final, 0, 0, 0, 0), 0)
-        self.assertEqual(award_late_stage("ST", final, 10, 0, 0, 0), 0)
+        final = {"kind": "final", "code": "WC", "games": 1, "opp": 85,
+                 "info": {"stage": "W", "path": [{"stage": "F", "vs": "FRA", "score": {"g": [1, 0]}}]}}
+        comp = national_finals_comp(final)
+        missed = competition_performance(random.Random(1), "GK", 90, 90, comp, 0, lambda _: 85)
+        played = competition_performance(random.Random(1), "GK", 90, 90, comp, 1, lambda _: 85)
+        self.assertEqual(missed["matches"], [])
+        self.assertEqual(award_late_stage("GK", missed["matches"]), 0)
+        self.assertEqual(played["games"], 1)
+        self.assertGreater(award_late_stage("GK", played["matches"]), 0)
+        self.assertEqual(played["cs"], sum(m["cs"] for m in played["matches"]))
+        for seed in range(10):
+            perf = competition_performance(random.Random(seed), "ST", 99, 95, comp, 1, lambda _: 70)
+            self.assertLessEqual(perf["goals"] + perf["assists"], 1)
+
+    def test_ballon_trophy_credit_requires_playing_in_that_tournament(self):
+        league = {"code": "league", "team_games": 38, "result": {"rank": 1}, "name_en": "League", "name_ru": "Лига"}
+        cup = {"code": "cup", "team_games": 6, "result": {"stage": "W"}, "name_en": "Cup", "name_ru": "Кубок"}
+        comps = [league, cup]
+        results = club_award_results(comps, [{"games": 38}, {"games": 0}], 100, 1)
+        self.assertEqual([(r["code"], r["stage"], r["points"]) for r in results], [("league", "W", 14)])
+        results = club_award_results(comps, [{"games": 38}, {"games": 2}], 100, 1)
+        self.assertEqual([r["code"] for r in results], ["league", "cup"])
+
+    def test_ballot_values_clean_sheets_relative_to_opposition(self):
+        strong_team = award_match_rate("GK", 30, 0, 0, 15, expected_clean=18)
+        underdog = award_match_rate("GK", 30, 0, 0, 15, expected_clean=6)
+        self.assertGreater(underdog, strong_team)
+
+    def test_club_and_national_champions_enter_coach_ballot(self):
+        c = Career(self.data, "Coach test", "ENG", "ST", seed=50)
+        res = c.world.simulate_season(c.year)
+        champions = coaches.continental_champions(res)
+        mine = next(cid for cid in c.world.club_league if cid not in champions)
+        c.coach = {"club": mine, "rivals": []}
+        res["nat"] = {"WC": {"winner": "ESP"}, "EURO": {"winner": "ESP"}}
+        top, _ = coaches.season(c, res, dict.fromkeys(champions, 1), -99)
+        self.assertEqual(set(champions), set(c.coach["other_club_coaches"]))
+        self.assertEqual(top[0]["national_team"], "ESP")
+        self.assertEqual({r["code"] for r in top[0]["results"]}, {"WC", "EURO"})
+        html = best_coach_html({"best_coach": {"top": top}}, self.data)
+        self.assertTrue(any(self.data.country_name("ESP", lang) in html for lang in ("en", "ru")))
+        top_again, _ = coaches.season(c, res, dict.fromkeys(champions, 1), -99)
+        self.assertEqual(top_again[0]["name"], top[0]["name"])
 
     def test_balanced_league_halves(self):
         world = World(self.data, random.Random(1))
