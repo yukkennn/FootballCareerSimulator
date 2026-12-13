@@ -640,7 +640,8 @@ class WebApp(CoachScreens):
         head = (f'<div class="panel club-h">{logo(cc, 64) if cc else ""}<div><div class="h2">{esc(end_sub(c))}</div>'
                 f'<div class="muted small">{esc(tr("end.reason." + (c.retire_reason or "choice")))}</div></div></div>')
         body = head + f'<div class="tabs">{chips}</div>' + getattr(self, "end_" + tab)(rep)
-        footer = btn(esc(tr("web.export")), "export_text")
+        body += '<div class="row">' + btn(esc(tr("web.export")), "export_save", c.id) + btn(esc(tr("web.export_report")), "export_text") + '</div>'
+        footer = ""
         if c.coach is None:                           # игрок завершил карьеру без тренерства: можно стать тренером и сейчас
             footer += btn(esc(tr("end.become_coach")), "retire_coach")
         footer += btn(esc(tr("end.new")), "home", kind="primary")

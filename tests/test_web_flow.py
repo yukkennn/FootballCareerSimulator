@@ -110,12 +110,17 @@ def run(lang):
     assert app.view == "end", app.view
     for tab in ("summary", "seasons", "comps", "transfers", "honours", "chronicle"):
         act(app, "tab", tab)
+    sid = app.career.id
+    html = app.render()
+    assert f'data-act="export_save" data-arg="{sid}"' in html and 'data-act="export_text"' in html
+    summary_save = act(app, "export_save", sid)["download"]
+    assert summary_save["name"].endswith(".json") and json.loads(summary_save["text"])["id"] == sid
     exp = act(app, "export_text")["download"]["text"]
     assert ("ДНЕВНИК" in exp or "DIARY" in exp), "дневники не попали в экспорт"
     act(app, "show_load")
-    sid = app.career.id
     winners = app.career.seasons[-1]["winners"]
     exp = act(app, "export_save", sid)["download"]["text"]
+    assert exp == summary_save["text"]
     act(app, "ask_delete", sid); act(app, "delete_save", sid)
     out = act(app, "import_save", exp); assert sid in out["html"], "импорт не появился в списке"
     act(app, "open_save", sid); assert app.view == "end"

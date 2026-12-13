@@ -25,7 +25,7 @@ Both the playing career and the coaching career are available (transfer window, 
 2. Test on a computer: `python -m http.server 8765 -d site`, then open http://localhost:8765.
 3. On a phone: open https://yukkennn.github.io/FootballCareerSimulator/ and choose "Add to Home Screen" (Android: the browser menu; iPhone: "Share").
    The site is rebuilt and deployed automatically on every push to `main` (`.github/workflows/pages.yml`).
-Saves are stored in the browser. The "Export" button on the load screen saves a copy to a file, and "Import" brings it back.
+Saves are stored in the browser. Download **Career save (.json)** from the load screen or the career summary and select **Import save (.json)** on the load screen to restore it.
 Headless test: `python tests/test_web_flow.py`.
 
 **Playing offline.** Open the site once with an internet connection and wait 10-20 seconds on the start screen: the game and Python (about 10 MB)
@@ -64,7 +64,7 @@ The language (Russian / English) can be switched on the start screen.
 everyday life, family, friends and romance. Every sporting fact (scores, places, goals, trophies, board decisions) comes from the game, and
 the AI only turns it into prose; personal life carries over from season to season. With "Write the diary automatically" on, the diary is written
 in the background right after each season; otherwise use the "Season diary" button (desktop: "Diaries", or double-click a season).
-"Export" on the career summary adds all diaries as one book after the statistics. Choose the service (Google Gemini or Anthropic Claude), the model
+The career summary's text report includes all diaries as one book after the statistics. Choose the service (Google Gemini or Anthropic Claude), the model
 and the API key in Settings (the gear button on the start screen). The key is stored only in your browser (desktop: in the settings file in the
 `.football_career_sim` folder) and sent only to the chosen service. A free Gemini key: aistudio.google.com -> Get API key.
 Code: `game/story.py` (facts and the prompt), `web/llm.js` and `game/llm.py` (API calls), `game/ui/diary.py` (desktop windows).
@@ -201,7 +201,7 @@ More about the sources: [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
 2. Проверка на компьютере: `python -m http.server 8765 -d site`, затем открыть http://localhost:8765.
 3. На телефоне: открыть https://yukkennn.github.io/FootballCareerSimulator/ и выбрать «Добавить на главный экран» (Android: меню браузера; iPhone: «Поделиться»).
    Сайт пересобирается и выкладывается сам при каждом push в `main` (`.github/workflows/pages.yml`).
-Сохранения хранятся в браузере. Кнопка «Экспорт» на экране загрузки сохраняет копию в файл, «Импорт» возвращает её.
+Сохранения хранятся в браузере. Нажмите **«Сохранение (.json)»** в списке карьер или на экране итогов. Чтобы восстановить карьеру, выберите **«Импорт сохранения (.json)»** на экране загрузки.
 Тест без браузера: `python tests/test_web_flow.py`.
 
 **Игра без интернета.** Один раз откройте сайт с интернетом и подождите 10-20 секунд на стартовом экране: игра и Python (около 10 МБ)
@@ -240,7 +240,7 @@ macOS / Linux: `./run.sh`.
 повседневная жизнь, семья, друзья, романтика. Все спортивные факты (счёт, места, голы, трофеи, решения руководства) берутся из игры, нейросеть
 только превращает их в текст; личная жизнь продолжается из сезона в сезон. С галочкой «Писать дневник сам после каждого сезона» дневник пишется
 в фоне сразу после сезона, иначе - кнопкой «Дневник сезона» (в версии для компьютера - «Дневники» или двойной щелчок по сезону).
-«Экспорт» в итогах карьеры добавляет после статистики все дневники одной книгой. Сервис (Google Gemini или Anthropic Claude), модель и API-ключ
+В текстовом отчёте об итогах карьеры после статистики идут все дневники одной книгой. Сервис (Google Gemini или Anthropic Claude), модель и API-ключ
 выбираются в Настройках (кнопка с шестерёнкой на стартовом экране). Ключ хранится только в вашем браузере (в версии для компьютера - в файле настроек в папке
 `.football_career_sim`) и отправляется только выбранному сервису. Бесплатный ключ Gemini: aistudio.google.com -> Get API key.
 Код: `game/story.py` (факты и задание), `web/llm.js` и `game/llm.py` (запросы к нейросетям), `game/ui/diary.py` (окна версии для компьютера).
