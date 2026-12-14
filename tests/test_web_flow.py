@@ -58,12 +58,17 @@ def run(lang):
     assert 'aria-invalid="true"' not in app.render()
     for mode in ("coach", "player"):
         act(app, "mode", mode)
-        for first, last, focus, count in ((" ", "", "first", 2), ("", "Li", "first", 1), ("Ana", " ", "last", 1)):
+        for first, last, focus, count in ((" ", "", "first", 2), ("", "Li", "first", 1), ("Ana", " ", "last", 1),
+                                          ("A" * 33, "Li", "first", 1), ("Ana", "L1", "last", 1),
+                                          ("A--B", "Li⚽", "first", 2)):
             out = act(app, "start", form={"first": first, "last": last, "pos": "LW", "nat": "BRA"})
             assert app.view == "start" and app.career is None
             assert out["focus"] == focus and out["html"].count('aria-invalid="true"') == count
     out = act(app, "start", form={"first": "Ana", "last": "Li", "nat": ""})
     assert out["toast"] == tr("web.pick_country")
+    for first, last in (("Jean-Luc", "O’Neill"), ("María", "de la Cruz"), ("李", "А" * 32)):
+        out = act(app, "start", form={"first": first, "last": last, "nat": ""})
+        assert out["toast"] == tr("web.pick_country")
     form = {"first": "Иван", "last": "Тестов", "nat": "BRA", "pos": "LW", "foot": "R", "height": "180"}
     app._take_form(json.dumps(form))
     p = json.loads(app.partial("phys", json.dumps(form)))

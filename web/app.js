@@ -206,7 +206,7 @@ root.addEventListener("change", (e) => {
   }
 });
 function updateNameValidity(el) {
-  if (el.matches(".a-name input[aria-invalid]")) el.setAttribute("aria-invalid", String(!el.value.trim()));
+  if (el.matches(".a-name input[aria-invalid]")) el.setAttribute("aria-invalid", String(Boolean(app.name_error(el.value))));
 }
 root.addEventListener("input", (e) => {
   const el = e.target;

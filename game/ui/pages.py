@@ -12,6 +12,7 @@ from ..career import market_value
 from ..coach import COACH_START_MIN, COACH_START_MAX, COACH_START_DEFAULT
 from ..positions import POSITIONS, OUT_ATTRS, TYPICAL_HEIGHT, HEIGHT_MIN, HEIGHT_MAX, LEFT_SIDE, RIGHT_SIDE
 from ..stars import gen_name
+from ..names import NAME_MAX_LENGTH, name_error
 from .. import stars as stars_mod
 from ..text import (money, trophy_name, stage, stars_text, event_text, short_trophy, intl_line, lang_name, club_result, nat_comp_name,
                     nat_result, group_line, award_name, season_award_names, score_text, chronicle_text, season_winner_names,
@@ -88,7 +89,8 @@ class StartPage(QWidget):
         self.last = QLineEdit(); self.last.setPlaceholderText(tr("start.last")); nrow.addWidget(self.last, 1)
         self.check_names = False
         for field in (self.first, self.last):
-            field.textChanged.connect(self._mark_missing_names)
+            field.setMaxLength(NAME_MAX_LENGTH)
+            field.textChanged.connect(self._mark_invalid_names)
         self.btn_rand = QPushButton(); self.btn_rand.setIcon(qicon("dice", theme.TEXT)); self.btn_rand.setToolTip(tr("start.random_name_tip")); self.btn_rand.clicked.connect(self._random_name)
         nrow.addWidget(self.btn_rand); ll.addLayout(nrow)
         ll.addWidget(label(tr("start.country"), "h2"))
@@ -222,18 +224,18 @@ class StartPage(QWidget):
     def player_name(self):
         return f"{self.first.text().strip()} {self.last.text().strip()}".strip()
 
-    def _mark_missing_names(self):
+    def _mark_invalid_names(self):
         if self.check_names:
             for field in (self.first, self.last):
-                missing = not field.text().strip()
-                field.setStyleSheet(f"border: 2px solid {theme.RED};" if missing else "")
-                field.setToolTip(tr("start.names_required") if missing else "")
+                error = name_error(field.text())
+                field.setStyleSheet(f"border: 2px solid {theme.RED};" if error else "")
+                field.setToolTip(tr(error, n=NAME_MAX_LENGTH) if error else "")
 
     def _go(self):
         self.check_names = True
-        self._mark_missing_names()
+        self._mark_invalid_names()
         for field in (self.first, self.last):
-            if not field.text().strip():
+            if name_error(field.text()):
                 field.setFocus()
                 return
         if self.mode == "coach":

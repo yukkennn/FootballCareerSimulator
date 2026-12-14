@@ -29,6 +29,8 @@ T = {
  "start.name": ("Имя и фамилия игрока", "Player's first and last name"),
  "start.first": ("Имя", "First name"), "start.last": ("Фамилия", "Last name"),
  "start.names_required": ("Заполните имя и фамилию.", "Enter your first and last name."),
+ "start.name_length": ("Не более {n} символов в каждом поле.", "Use up to {n} characters per field."),
+ "start.name_chars": ("Используйте буквы. Между частями имени можно поставить пробел, дефис или апостроф.", "Use letters, with a space, hyphen or apostrophe between parts of a name."),
  "start.random_name": ("Случайное имя", "Random name"),
  "start.random_name_tip": ("Подобрать имя и фамилию по выбранной стране", "Pick a name typical for the selected country"),
  "start.name_default": ("Игрок", "Player"),

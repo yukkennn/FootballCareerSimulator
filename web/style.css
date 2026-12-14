@@ -116,7 +116,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); height: 32px; }
 .pc-pos { font-size: 18px; font-weight: 700; }
 .pc-sub { text-align: right; color: var(--muted); font-size: 14px; }
 .pc-sub span { font-size: 12px; }
-.pc-name { text-align: center; font-size: 19px; font-weight: 700; margin: 8px 0; padding-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,.15); }
+.pc-name { text-align: center; overflow-wrap: anywhere; font-size: 19px; font-weight: 700; margin: 8px 0; padding-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,.15); }
 .attr { display: grid; grid-template-columns: 44px 1fr 30px; gap: 8px; align-items: center; padding: 3px 0; }
 .attr .an { color: var(--muted); font-weight: 700; font-size: 14px; }
 .attr b { text-align: right; }

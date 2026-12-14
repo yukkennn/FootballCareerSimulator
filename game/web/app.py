@@ -13,6 +13,7 @@ from ..coach import COACH_START_MIN, COACH_START_MAX, COACH_START_DEFAULT
 from ..data import GameData
 from ..positions import TYPICAL_HEIGHT, HEIGHT_MIN, HEIGHT_MAX, LEFT_SIDE, RIGHT_SIDE
 from ..stars import gen_name
+from ..names import NAME_MAX_LENGTH, name_error
 from .. import stars as stars_mod
 from ..text import (money, trophy_name, stars_text, short_trophy, lang_name, club_result, nat_comp_name, nat_result, award_name,
                     season_award_names, chronicle_text)
@@ -133,6 +134,7 @@ class WebApp(CoachScreens):
         self._auto = []                   # очередь автодневников (см. queue_diaries)
 
     screen = staticmethod(screen)
+    name_error = staticmethod(name_error)
 
     def tr(self, key):
         """Перевод для app.js (тексты настроек нейросети)."""
@@ -205,8 +207,8 @@ class WebApp(CoachScreens):
         for key in ("first", "last"):
             invalid = ""
             if self.check_names:
-                invalid = ' aria-invalid="false"' if f[key].strip() else ' aria-invalid="true"'
-            fields.append(f'<input name="{key}" value="{esc(f[key])}" placeholder="{esc(tr("start." + key))}" autocomplete="off" required{invalid}>')
+                invalid = ' aria-invalid="true"' if name_error(f[key]) else ' aria-invalid="false"'
+            fields.append(f'<input name="{key}" value="{esc(f[key])}" placeholder="{esc(tr("start." + key))}" maxlength="{NAME_MAX_LENGTH}" autocomplete="off" required{invalid}>')
         name = (f'<div class="panel a-name"><div class="muted small">{esc(tr("start.name_coach" if coach else "start.name"))}</div><div class="row">'
                 f'{"".join(fields)}'
                 f'<button class="btn icon" data-partial="random_name" title="{esc(tr("start.random_name_tip"))}" aria-label="{esc(tr("start.random_name"))}">{svg("dice")}</button></div></div>')
@@ -297,13 +299,14 @@ class WebApp(CoachScreens):
 
     def a_start(self, _):
         f = self.form
-        first, last = f["first"].strip(), f["last"].strip()
-        if not first or not last:
-            self.check_names = True
-            self._out["toast"] = tr("start.names_required")
-            self._out["focus"] = "first" if not first else "last"
-            return
-        name = f"{first} {last}"
+        for key in ("first", "last"):
+            error = name_error(f[key])
+            if error:
+                self.check_names = True
+                self._out["toast"] = tr(error, n=NAME_MAX_LENGTH)
+                self._out["focus"] = key
+                return
+        name = f"{f['first'].strip()} {f['last'].strip()}"
         if not f["nat"]:
             self._out["toast"] = tr("web.pick_country"); return
         if f["mode"] == "coach":                      # сразу тренер: без академии - прямо к предложениям клубов

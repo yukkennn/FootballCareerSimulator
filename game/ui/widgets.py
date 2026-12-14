@@ -1,4 +1,5 @@
 """Самодельные виджеты: карточка игрока, график рейтинга, карточки клубов, эмблемы."""
+from html import escape
 from PySide6.QtCore import Qt, QRectF, QPointF, QSize
 from PySide6.QtGui import QPixmap, QPainter, QColor, QFont, QPen, QBrush, QLinearGradient, QPolygonF
 from PySide6.QtWidgets import QWidget, QFrame, QLabel, QHBoxLayout, QVBoxLayout, QPushButton, QSizePolicy
@@ -50,7 +51,9 @@ class PlayerCard(QWidget):
         self.setFixedSize(300, 340)
 
     def set_player(self, player, sub=""):
-        self.player, self.sub = player, sub; self.update()
+        self.player, self.sub = player, sub
+        self.setToolTip(f"<p>{escape(player.name)}</p>")
+        self.update()
 
     def paintEvent(self, _):
         if not self.player:
@@ -71,7 +74,9 @@ class PlayerCard(QWidget):
         p.drawText(QRectF(110, 78, 170, 22), Qt.AlignRight | Qt.AlignVCenter,
                    f"{pl.height} {tr('start.cm')} · {tr('foot_short.' + pl.foot)}")
         f.setPixelSize(20); f.setBold(True); p.setFont(f); p.setPen(QColor(theme.TEXT))
-        p.drawText(QRectF(14, 112, self.width() - 28, 28), Qt.AlignCenter, pl.name)
+        width = self.width() - 28
+        name = p.fontMetrics().elidedText(pl.name, Qt.ElideRight, width)
+        p.drawText(QRectF(14, 112, width, 28), Qt.AlignCenter, name)
         p.setPen(QPen(QColor(255, 255, 255, 40), 1)); p.drawLine(20, 148, self.width() - 20, 148)
         names, vals = attr_names(pl.pos), pl.attrs()
         f.setPixelSize(15); f.setBold(True); p.setFont(f)

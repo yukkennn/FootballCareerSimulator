@@ -33,6 +33,8 @@ def run(lang="ru", shots=False):
     assert w.page is st and st.first.styleSheet() and st.last.styleSheet()
     st.first.setText("Alex"); st.last.setText("  "); st.btn_next.click()
     assert w.page is st and not st.first.styleSheet() and st.last.styleSheet()
+    st.first.setText("A" * 40); st.last.setText("Li2"); st.btn_next.click()
+    assert w.page is st and len(st.first.text()) == 32 and st.last.styleSheet()
     st._random_name(); assert len(st.player_name().split()) >= 2, st.player_name()
     assert not st.first.styleSheet() and not st.last.styleSheet()
     st.first.setText("Алишер" if lang == "ru" else "Alisher"); st.last.setText("Ахметов" if lang == "ru" else "Akhmetov"); st.btn_next.click()

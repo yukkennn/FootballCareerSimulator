@@ -3,6 +3,29 @@
 gen_name(rng, nat, conf): страна -> регион (REGION), если страны нет в списке - регион конфедерации (CONF_REGION).
 В некоторых регионах бывают двойные фамилии (Испания, Латинская Америка, Португалия, Бразилия) - это тоже вариация.
 """
+import unicodedata
+
+NAME_MAX_LENGTH = 32
+
+
+def name_error(value):
+    """Return a translation key for an invalid first or last name."""
+    if not value.strip():
+        return "start.names_required"
+    # HTML maxlength and QLineEdit both count UTF-16 code units.
+    if len(value.encode("utf-16-le", errors="surrogatepass")) > NAME_MAX_LENGTH * 2:
+        return "start.name_length"
+    in_word = False
+    for char in value.strip(" "):
+        if char.isalpha():
+            in_word = True
+        elif in_word and unicodedata.category(char).startswith("M"):
+            continue
+        elif in_word and char in " -‐‑'’":
+            in_word = False
+        else:
+            return "start.name_chars"
+    return "" if in_word else "start.name_chars"
 
 def _w(s):
     return s.split()
