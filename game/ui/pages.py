@@ -16,7 +16,7 @@ from ..names import NAME_MAX_LENGTH, name_error
 from .. import stars as stars_mod
 from ..text import (money, trophy_name, stage, stars_text, event_text, short_trophy, intl_line, lang_name, club_result, nat_comp_name,
                     nat_result, group_line, award_name, season_award_names, score_text, chronicle_text, season_winner_names,
-                    FEATURED_WINNERS, qualification_text, award_breakdown_lines)
+                    FEATURED_WINNERS, qualification_text, award_breakdown_lines, ranking_rows)
 from ..paths import ROOT
 from . import theme
 from ..icons import qicon
@@ -533,8 +533,17 @@ def season_winners_html(s, d, expanded=False):
               f"style='color:{theme.ACCENT}'>{link}</a></div>") if remaining else ""
     qualification = qualification_text(s, d)
     entry = f"<div style='margin:4px 12px; color:{theme.GOLD}'>{escape(qualification)}</div>" if qualification else ""
+    ranking = ""
+    if expanded and s.get("winners", {}).get("ranking"):
+        widths = ("8%", "44%", "14%", "19%", "15%")
+        head = ["#", tr("report.nation"), "OVR", tr("report.fifa_score"), "+/−"]
+        table = [_row([(cell, "left", theme.MUTED, False) for cell in head], widths)]
+        for code, rank, name, ovr, points, delta in ranking_rows(s, d):
+            cells = [rank, flag(code) + " " + escape(name), ovr, points, delta]
+            table.append(_row([(cell, "left", None, False) for cell in cells], widths))
+        ranking = f"<div style='margin:8px 12px'><b>{tr('report.fifa')}</b></div>" + _report_table(table)
     return title + (_report_table(preview, "2px 8px") if preview else "") + toggle + (
-        _report_table(remaining, "2px 8px") if expanded and remaining else "") + entry
+        _report_table(remaining, "2px 8px") if expanded and remaining else "") + ranking + entry
 
 def set_season_report(view, render):
     expanded = set()

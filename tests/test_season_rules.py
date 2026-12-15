@@ -4,12 +4,14 @@ import random
 import sys
 import unittest
 from collections import Counter
+from itertools import combinations
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from game.career import Career
 from game.data import GameData
+from game.national import generation_boost, generation_chance, knockout_draw, update_ranking
 from game.euro_draw import draw_league_phase
 from game import coaches, squad
 from game.stats import (award_late_stage, award_match_rate, ballon_title_bonus, club_award_results, competition_performance,
@@ -24,6 +26,78 @@ class SeasonRules(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.data = GameData()
+
+    def test_national_squad_replacement_and_call_up(self):
+        star = dict(pos="ST", nat="KAZ", ovr=97, age=25)
+        world = World(self.data, random.Random(14))
+        world._prepare_nations(2026, [star], None)
+        original = world.nat_ovr("KAZ")
+        world._prepare_nations(2027, [dict(star, age=23)], None)
+        self.assertEqual(world.nat_ovr("KAZ"), original)
+        world._prepare_nations(2028, [], None)
+        self.assertLess(world.nat_ovr("KAZ"), original)
+        baseline = World(self.data, random.Random(14))
+        self.assertFalse(baseline._prepare_nations(2026, [], dict(star, age=16)))
+        self.assertEqual(baseline.nat_ovr("KAZ"), original)
+        self.assertTrue(baseline._prepare_nations(2027, [], star))
+        self.assertGreater(baseline.nat_ovr("KAZ"), original + 2)
+        self.assertLessEqual(baseline.nat_ovr("KAZ"), original + 3.2)
+        baseline._prepare_nations(2028, [], None)
+        self.assertEqual(baseline.nat_ovr("KAZ"), original)
+
+    def test_golden_generations_are_rare_and_temporary(self):
+        self.assertEqual(generation_chance(30), 0)
+        self.assertLess(generation_chance(45), 0.001)
+        self.assertLess(generation_chance(55), generation_chance(80))
+        gen = {"start": 2028, "years": 5, "peak": 8}
+        self.assertEqual([generation_boost(gen, y) for y in range(2027, 2034)], [0, 4, 8, 8, 8, 4, 0])
+
+    def test_fifa_changes_seeding_but_not_team_strength(self):
+        world = World(self.data, random.Random(5))
+        before = world.nat.copy()
+        points = world.fifa
+        original = points["KAZ"]
+        update_ranking(points, "KAZ", "ESP", {"g": [1, 0]}, 5)
+        friendly = points["KAZ"] - original
+        self.assertGreater(friendly, 0)
+        update_ranking(points, "KAZ", "ESP", {"g": [1, 0]}, 60)
+        self.assertGreater(points["KAZ"] - original, 10 * friendly)
+        self.assertLess(points["ESP"], 600 + 13 * before["ESP"])
+        for _ in range(100):
+            update_ranking(points, "KAZ", "ESP", {"g": [1, 0]}, 60)
+        self.assertEqual(world._seed_groups(["KAZ", "ESP"], 1, 0)[0][0], "KAZ")
+        self.assertEqual(world.nat, before)
+
+    def test_every_third_place_draw_separates_group_rivals(self):
+        for n, count in ((2, 0), (4, 0), (6, 4), (12, 8)):
+            for selected in combinations(range(n), count):
+                draw = knockout_draw(list(range(n)), list(range(n, 2*n)), {i: 2*n+i for i in selected})
+                self.assertEqual(len(set(draw)), 2*n + count)
+                half = len(draw) // 2
+                for g in range(n):
+                    self.assertNotEqual(draw.index(g) // half, draw.index(g+n) // half)
+                quarter = half // 2
+                for i in range(0, len(draw), quarter):
+                    self.assertEqual(len({c % n for c in draw[i:i+quarter]}), quarter)
+
+    def test_national_ranking_survives_save_and_legacy_load(self):
+        world = World(self.data, random.Random(8))
+        res = {"year": 2029, "nat": {}}
+        world._national(res)
+        self.assertEqual(len(res["nat"]["WC"]["bracket"]), 32)
+        self.assertEqual(len(res["ranking"]), len(world.nat))
+        saved = json.loads(json.dumps(world.to_dict()))
+        clone = World(self.data, random.Random(1))
+        clone.load_dict(saved)
+        self.assertEqual(world.fifa, clone.fifa)
+        self.assertEqual(world.generations, clone.generations)
+        self.assertEqual(world.nat_reference, clone.nat_reference)
+        for key in ("fifa", "generations", "nat_reference", "nat_form"):
+            saved.pop(key)
+        legacy = World(self.data, random.Random(3))
+        legacy.load_dict(saved)
+        legacy._national({"year": 2030, "nat": {}})
+        self.assertEqual(set(legacy.fifa), set(world.nat))
 
     def test_ballon_compares_positions_and_shows_score_components(self):
         class NoNoise:

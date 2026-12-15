@@ -4,7 +4,7 @@ from .. import i18n
 from ..i18n import tr
 from ..text import (trophy_name, stage, event_text, intl_line, lang_name, club_result, nat_comp_name, nat_result, group_line,
                     season_award_names, score_text, chronicle_text, season_winner_names, FEATURED_WINNERS, qualification_text,
-                    award_breakdown_lines)
+                    award_breakdown_lines, ranking_rows)
 from ..ui import theme
 from .parts import esc, flag, logo
 
@@ -141,6 +141,12 @@ def season_winners_html(s, d):
     if remaining:
         body += (f'<details class="sub"><summary>{esc(tr("report.all_winners"))}</summary>'
                  f'{_table([esc(tr("col.comp")), esc(tr("report.winner"))], remaining, "path winner-rows")}</details>')
+    ranking = [_tr([rank, flag(code, d) + esc(name), ovr, points, delta])
+               for code, rank, name, ovr, points, delta in ranking_rows(s, d)]
+    if ranking:
+        head = ["#", tr("report.nation"), "OVR", tr("report.fifa_score"), "+/−"]
+        body += (f'<details class="sub"><summary>{esc(tr("report.fifa"))}</summary>'
+                 f'{_table(head, ranking, "league")}</details>')
     qualification = qualification_text(s, d)
     entry = f'<div class="pad gold">{esc(qualification)}</div>' if qualification else ""
     return f'<div class="blk"><div class="bh">{esc(tr("report.winners"))}</div>{body}{entry}</div>'

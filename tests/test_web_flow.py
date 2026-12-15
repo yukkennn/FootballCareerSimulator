@@ -33,6 +33,9 @@ def check_winners(app, season, html):
     headline = tr("report.winners")
     block = season_winners_html(season, app.d)
     assert headline in block and block in html
+    ranking = winners["ranking"]
+    assert app.career.nat in ranking and len(ranking) in (10, 11)
+    assert tr("report.fifa") in block and f'{ranking[app.career.nat]["points"]:.1f}' in block
     preview, full = block.split('<details class="sub">', 1)
     assert '<span class="winner-federation">UEFA</span>' in preview and tr("report.all_winners") in full
     iso = app.d.countries[season["league_country"]]["iso2"].lower()

@@ -14,6 +14,7 @@ from .positions import GROUP
 from .stats import (season_rating, club_team_points, nat_points, ballon_points, award_evidence, award_participation,
                     club_award_results, competition_performance, national_award_result, national_finals_comp)
 from .world import sigmoid
+from .national import generation_boost
 
 POOL = 90
 # Реальные игроки - в data/real_players.csv (tier: star - звёзды мира с первого сезона; prospect - перспективные игроки 16-22 лет;
@@ -137,7 +138,12 @@ def add_other(pool, name, nat, pos, age, ovr, pot, club, real=False):
 
 def regen(pool, world, rng):
     d = world.d
-    nat = rng.choices(list(REGEN_NATS), weights=list(REGEN_NATS.values()))[0]
+    weights = REGEN_NATS.copy()
+    for country, generation in world.generations.items():
+        boost = generation_boost(generation, world.year)
+        if boost and country in world.nat:
+            weights[country] = weights.get(country, 0) + boost * 0.35
+    nat = rng.choices(list(weights), weights=list(weights.values()))[0]
     have = {}
     for x in pool["list"]:
         have[GROUP[x["pos"]]] = have.get(GROUP[x["pos"]], 0) + 1

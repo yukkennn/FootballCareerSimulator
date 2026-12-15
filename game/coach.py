@@ -325,12 +325,14 @@ class CoachCareer:
         score = w.score[cid]
         fired_mid = mid["fired"]
         t2 = tactic or s["tactic"]
+        players = stars_mod.all_players(c.stars)
         if fired_mid:                                                       # уволен посреди сезона: дальше команда без него
-            res = w.finish_season(res)
+            res = w.finish_season(res, players=players)
         else:
             s["tactic"] = t2
             tired = mid["tactic"] == "press" and t2 == "press"
-            res = w.finish_season(res, {cid: self._boost()}, {cid: team_mult(t2, s["rating"], s["formation"], tired)})
+            res = w.finish_season(res, {cid: self._boost()}, {cid: team_mult(t2, s["rating"], s["formation"], tired)},
+                                  players=players)
         sq_events = list(mid.get("squad_events") or [])
         if not fired_mid:
             sq_events += squad_mod.play_half(c, press=t2 == "press")
@@ -347,7 +349,7 @@ class CoachCareer:
                "rank": rank, "n": n_real, "target": exp_rank, "kind": kind, "project": s["project"], "comps": [], "trophies": [],
                "awards": [], "events": [], "w": lg["result"]["w"], "d": lg["result"]["d"], "l": lg["result"]["l"],
                "rating": s["rating"], "tactics": [mid["tactic"], None if fired_mid else t2], "formation": s["formation"],
-               "winners": w.season_winners(res, lid), "next_entry": res["next_entries"].get(cid),
+               "winners": w.season_winners(res, lid, c.nat), "next_entry": res["next_entries"].get(cid),
                "mid": {k: mid[k] for k in ("rank", "n", "anger", "points", "fired", "table")}, "squad_events": sq_events}
         for x in comps:
             res_x = {k: v for k, v in x["result"].items() if k != "gtable"}

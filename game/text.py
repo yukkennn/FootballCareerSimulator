@@ -15,6 +15,14 @@ def trophy_name(t):
 
 FEATURED_WINNERS = ("UCL", "UEL", "UECL", "WC", "EURO")
 
+def ranking_rows(s, d):
+    ranking = (s.get("winners") or {}).get("ranking", {})
+    for code, row in sorted(ranking.items(), key=lambda item: item[1]["rank"]):
+        name = d.country_name(code, i18n.LANG)
+        if row["golden"]:
+            name += " · " + tr("report.golden")
+        yield code, str(row["rank"]), name, f'{row["ovr"]:.1f}', f'{row["points"]:.1f}', f'{row["delta"]:+.1f}'
+
 def season_winner_names(season, d):
     winners = season.get("winners") or {}
     for code, cid in winners.get("club", {}).items():

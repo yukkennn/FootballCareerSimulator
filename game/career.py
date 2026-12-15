@@ -175,7 +175,8 @@ class Career:
             if self.captain:                                  # капитану тренер доверяет больше
                 p_start = min(0.97, p_start + 0.05)
             boost = {cid: clamp(diff * 0.3 * p_start, -2.0, 7.0)}
-        res = w.simulate_season(year, boost)
+        hero = {"nat": self.nat, "age": age, "pos": p.pos, "ovr": ovr}
+        res = w.simulate_season(year, boost, players=stars_mod.all_players(self.stars), hero=hero)
         team_eff = team + 0.4 * boost.get(cid, 0.0)
 
         # --- травмы
@@ -192,7 +193,7 @@ class Career:
                "league_name": league["name"], "league_country": league["country"], "tier": league["tier"], "youth": youth,
                "loan": self.parent_id is not None, "ovr": ovr, "share": round(share, 2), "club_stars": w.stars(cid),
                "comps": [], "trophies": [], "awards": [], "events": [], "intl": None, "nat_comps": [], "ballon": None, "rating": None,
-               "captain": self.captain and not youth, "winners": w.season_winners(res, lid),
+               "captain": self.captain and not youth, "winners": w.season_winners(res, lid, self.nat),
                "next_entry": res["next_entries"].get(cid)}
         if inj_weeks >= 4:
             rec["events"].append({"t": "injury", "weeks": inj_weeks, "serious": inj_weeks >= 30})
@@ -414,11 +415,7 @@ class Career:
         p, w, rng, d = self.player, self.world, self.rng, self.d
         nat = self.nat
         nov = w.nat_ovr(nat)
-        thr = nov - 5
-        pc = sigmoid((ovr - thr) / 2.0)
-        if p.age < 18:
-            pc = pc * 0.3 if (p.age == 17 and ovr >= thr + 6) else 0.0
-        called = rng.random() < pc
+        called = res["called"]
         sn = sigmoid((ovr - (nov - 1)) / 3.0)
         caps = goals = assists = 0
         stages, tours, performances, results = [], [], [], []

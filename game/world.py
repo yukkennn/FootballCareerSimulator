@@ -8,6 +8,7 @@ import math
 from collections import Counter, defaultdict
 from .data import stars_for
 from .euro_draw import draw_league_phase
+from .national import generation_boost, generation_chance, knockout_draw, squad_quality, update_ranking
 
 def poisson(rng, lam):
     if lam <= 0:
@@ -113,6 +114,10 @@ class World:
         for c, l in self.club_league.items():
             self.league_clubs[l].append(c)
         self.nat = dict(data.nat_strength)
+        self.fifa = {c: 600 + 13 * strength for c, strength in self.nat.items()}
+        self.nat_form = dict.fromkeys(self.nat, 0.0)
+        self.nat_reference = None
+        self.generations = {}
         self.unl_div = self._unl_divisions()
         self.prev_uel_winner = None
         self.previous_results = None
@@ -223,8 +228,8 @@ class World:
             r.setdefault("path", []).append({"stage": stage, "vs": o, "score": s, "won": t == w})
 
     # ---------- сезон ----------
-    def simulate_season(self, year, boost=None, tactics=None):
-        return self.finish_season(self.begin_season(year, boost, tactics), boost, tactics)
+    def simulate_season(self, year, boost=None, tactics=None, *, players=(), hero=None):
+        return self.finish_season(self.begin_season(year, boost, tactics), boost, tactics, players=players, hero=hero)
 
     def begin_season(self, year, boost=None, tactics=None):
         """Первая половина чемпионатов (половина матчей каждой команды). -> res с таблицами середины сезона (res["half"]).
@@ -243,7 +248,7 @@ class World:
         self._boost, self._tactics = {}, {}
         return res
 
-    def finish_season(self, res, boost=None, tactics=None):
+    def finish_season(self, res, boost=None, tactics=None, *, players=(), hero=None):
         """Вторая половина чемпионатов (тактика и прибавка тренера могли смениться), затем кубки, еврокубки, сборные."""
         self._boost, self._tactics = boost or {}, tactics or {}
         self._supercups(res, winter=True)
@@ -261,7 +266,7 @@ class World:
             if country == "ENG":
                 res["cups"][(country, "league_cup")] = self._cup(ids)
         self._continental(res)
-        self._national(res)
+        self._national(res, players, hero)
         res["uefa_association_points"] = self._uefa_association_points(res)
         res["uefa_access"] = self._next_uefa_access(res["uefa_association_points"])
         res["next_entries"] = self._continental_entries(res)
@@ -813,22 +818,55 @@ class World:
         return {"winner": ko[0], "res": res, "field": teams, "lp": lp_table}
 
     # ---------- сборные ----------
+    def _prepare_nations(self, year, players, hero):
+        base = self.d.nat_strength
+        quality = squad_quality(base, players)
+        if self.nat_reference is None:
+            self.nat_reference = dict(quality)
+        for c, strength in base.items():
+            gen = self.generations.get(c)
+            if gen and year >= gen["start"] + gen["years"] + 8:
+                del self.generations[c]
+                gen = None
+            if not gen and self.rng.random() < generation_chance(strength):
+                gen = {"start": year, "years": self.rng.randint(5, 8), "peak": self.rng.uniform(5, 9)}
+                self.generations[c] = gen
+            # Базовая сила уже учитывает стартовое поколение. Учитываем только изменение состава.
+            change = quality.get(c, 0) - self.nat_reference.get(c, 0)
+            delta = max(-6, min(6, 2.5 * change)) + self.nat_form[c] + generation_boost(gen, year)
+            self.nat[c] = max(0, min(100, strength + delta))
+        if not hero:
+            return False
+        c, age, ovr = hero["nat"], hero["age"], hero["ovr"]
+        gap = ovr - self.nat_ovr(c)
+        chance = sigmoid((gap + 5) / 2)
+        if age < 18:
+            chance = chance * 0.3 if age == 17 and gap >= 1 else 0
+        if self.rng.random() >= chance:
+            return False
+        with_hero = squad_quality({c: base[c]}, [p for p in players if p["nat"] == c] + [hero])
+        gain = max(0, with_hero.get(c, 0) - quality.get(c, 0))
+        self.nat[c] = min(100, self.nat[c] + min(8, 2.5 * gain))
+        return True
+
     def _nat_lam(self, a, b, home=None):
         d = self.nat[a] - self.nat[b]
-        la, lb = 1.25 * math.exp(0.016 * d), 1.25 * math.exp(-0.016 * d)
+        factor = math.exp(max(-1.65, min(1.65, 0.023 * d)))
+        la, lb = 1.25 * factor, 1.25 / factor
         if home == a:
             la, lb = la * 1.12, lb / 1.12
         elif home == b:
             la, lb = la / 1.12, lb * 1.12
         return la, lb
 
-    def _nat_ko(self, a, b, neutral=True):
+    def _nat_ko(self, a, b, neutral=True, importance=25):
         la, lb = self._nat_lam(a, b, None if neutral else a)
         sc = {"g": [poisson(self.rng, la), poisson(self.rng, lb)], "et": False}
         win = self._finish(sc, la, lb, 0.5 + 0.002 * (self.nat[a] - self.nat[b]))
+        update_ranking(self.fifa, a, b, sc, importance)
         return (a if win else b), sc
 
-    def _nat_rr(self, g, double=True):
+    def _nat_rr(self, g, double=True, importance=25):
         """Круговой турнир сборных. -> список (сборная, очки, разница, забито, матчей) по местам."""
         rng = self.rng
         pts, gd, gf, gm = ({t: 0 for t in g} for _ in range(4))
@@ -838,6 +876,7 @@ class World:
                 for h, a in legs:
                     la, lb = self._nat_lam(h, a, h if double else None)
                     x, y = poisson(rng, la), poisson(rng, lb)
+                    update_ranking(self.fifa, h, a, {"g": (x, y)}, importance)
                     gd[h] += x - y; gd[a] += y - x; gf[h] += x; gf[a] += y; gm[h] += 1; gm[a] += 1
                     if x > y: pts[h] += 3
                     elif x < y: pts[a] += 3
@@ -846,11 +885,14 @@ class World:
         return [(t, pts[t], gd[t], gf[t], gm[t]) for t in order]
 
     def _seed_groups(self, teams, G, noise=3.0):
-        seeded = sorted(teams, key=lambda c: -(self.nat[c] + self.rng.gauss(0, noise)))
+        seeded = sorted(teams, key=lambda c: -(self.fifa[c] / 13 + self.rng.gauss(0, noise)))
         groups = [[] for _ in range(G)]
         for i, c in enumerate(seeded):
             pot, k = divmod(i, G)
-            groups[k if pot % 2 == 0 else G - 1 - k].append(c)
+            if k == 0:
+                order = list(range(G))
+                self.rng.shuffle(order)
+            groups[order[k]].append(c)
         return [g for g in groups if g]
 
     def _opp(self, me, others):
@@ -903,26 +945,45 @@ class World:
                 qualified.append(w); losers.append(b if w == a else a)
         return qualified, info, losers + rest
 
-    def _national(self, res):
+    def _national(self, res, players=(), hero=None):
+        res["called"] = self._prepare_nations(res["year"], players, hero)
+        before = self.fifa.copy()
         tyear = res["year"] + 1                     # турниры проходят летом следующего календарного года
         season = {c: [] for c in self.nat}
         events = []
         for code in NAT_ORDER:
             comp = self.d.comps.get(code)
-            if comp and tyear in edition_years(code, comp["next_edition_year"], comp["cycle_years"]):
+            if comp and tyear in edition_years(code, comp["next_edition_year"], comp["cycle_years"], tyear + 1):
                 events.append(code)
         if not any(c in events for c in ("WC", "EURO")) and "UNL" in self.d.comps:
             self._unl(res, season, tyear)
         for code in events:
             field = self._qualify(code, tyear, season)
-            r = self._nat_tournament(field)
+            r = self._nat_tournament(field, code)
             res["nat"][code] = r
             for c in field:
                 rr = r["res"][c]
                 season[c].append({"kind": "final", "code": code, "year": tyear, "games": rr["games"], "opp": rr.get("opp"), "info": rr})
+        friendly = {}
         for c, ents in season.items():
             official = sum(e["games"] for e in ents if e["kind"] in ("qual", "unl"))
-            ents.append({"kind": "friendly", "code": "FR", "year": tyear, "games": max(2, 8 - official), "opp": None, "info": {}})
+            friendly[c] = max(2, 8 - official)
+        rivals = defaultdict(list)
+        for day in range(max(friendly.values())):
+            teams = [c for c in friendly if friendly[c] > day]
+            teams.sort(key=lambda c: self.fifa[c] + self.rng.gauss(0, 120))
+            for a, b in zip(teams[::2], teams[1::2]):
+                la, lb = self._nat_lam(a, b)
+                update_ranking(self.fifa, a, b, {"g": (poisson(self.rng, la), poisson(self.rng, lb))}, 5)
+                rivals[a].append(b)
+                rivals[b].append(a)
+        for c, ents in season.items():
+            ents.append({"kind": "friendly", "code": "FR", "year": tyear, "games": len(rivals[c]),
+                         "opp": self._opp(c, rivals[c]), "info": {}})
+        res["ranking"] = {
+            c: {"rank": i, "points": round(self.fifa[c], 1), "delta": round(self.fifa[c] - before[c], 1),
+                "ovr": round(self.nat_ovr(c), 1), "golden": bool(generation_boost(self.generations.get(c), res["year"]))}
+            for i, c in enumerate(sorted(self.fifa, key=self.fifa.get, reverse=True), 1)}
         res["nat_season"] = season
 
     def _qualify(self, code, tyear, season):
@@ -963,7 +1024,7 @@ class World:
 
     def _intercontinental(self, cands, infos):
         """Межконтинентальный плей-офф ЧМ: 6 сборных, две сильнейшие ждут в финалах. -> 2 прошедшие."""
-        cands = sorted(cands[:6], key=lambda c: -self.nat[c])
+        cands = sorted(cands[:6], key=lambda c: -self.fifa[c])
         seeds, others = cands[:2], cands[2:]
         out = []
         semis = [(others[0], others[-1])] + ([(others[1], others[2])] if len(others) >= 4 else [])
@@ -990,35 +1051,33 @@ class World:
             out.append(w)
         return out
 
-    def _nat_tournament(self, field):
+    def _nat_tournament(self, field, code=None):
         rng = self.rng
         n = len(field)
         res = {t: {"games": 0, "stage": "GS"} for t in field}
         G = max(1, n // 4)
-        groups = self._seed_groups(field, G, noise=2.0)
+        groups = self._seed_groups(field, G, noise=0.0)
+        importance = 50 if code == "WC" else 35
         firsts, seconds, thirds = [], [], []
         opps = {t: [] for t in field}
         for gi, g in enumerate(groups):
-            table = self._nat_rr(g, double=False)
+            table = self._nat_rr(g, double=False, importance=importance)
             names = [t[0] for t in table]
             for pos, (c, pts, gd, gf, gm) in enumerate(table, 1):
                 res[c].update(group=gi + 1, gpos=pos, gpts=pts, games=gm)
                 opps[c] += [o for o in names if o != c]
             firsts.append(names[0]); seconds.append(names[1])
             if len(table) > 2:
-                thirds.append((table[2][1], table[2][2], rng.random(), names[2]))
+                thirds.append((*table[2][1:4], rng.random(), gi, names[2]))
         need = ADVANCE.get(n, 4) - len(firsts) - len(seconds)
-        ko = firsts + seconds + [t for *_, t in sorted(thirds, reverse=True)[:max(0, need)]]
-        p2 = 1
-        while p2 * 2 <= len(ko):
-            p2 *= 2
-        ko = ko[:p2]
+        ko = knockout_draw(firsts, seconds, {g: t for *_, g, t in sorted(thirds, reverse=True)[:need]})
+        bracket = ko[:]
         while len(ko) > 1:
-            rng.shuffle(ko); nxt = []
+            nxt = []
             size = len(ko)
             for i in range(0, size - 1, 2):
                 a, b = ko[i], ko[i + 1]
-                w, sc = self._nat_ko(a, b)
+                w, sc = self._nat_ko(a, b, importance=importance + (10 if size <= 8 else 0))
                 self._rec_ko(res, a, b, w, sc, KO_STAGE.get(size, "R32"), 1)
                 opps[a].append(b); opps[b].append(a)
                 nxt.append(w)
@@ -1026,7 +1085,7 @@ class World:
         res[ko[0]]["stage"] = "W"
         for t in field:
             res[t]["opp"] = self._opp(t, opps[t])
-        return {"field": field, "stage": {t: res[t]["stage"] for t in field}, "winner": ko[0], "res": res}
+        return {"field": field, "bracket": bracket, "stage": {t: res[t]["stage"] for t in field}, "winner": ko[0], "res": res}
 
     def _unl_divisions(self):
         """Стартовые дивизионы Лиги наций: по силе сборных (16 / 16 / 16 / остальные)."""
@@ -1049,7 +1108,7 @@ class World:
                 continue
             G = max(1, round(len(teams) / 4))
             for gi, g in enumerate(self._seed_groups(teams, G, noise=1.0)):
-                table = self._nat_rr(g, double=True)
+                table = self._nat_rr(g, double=True, importance=15)
                 names = [t[0] for t in table]
                 for pos, (c, pts, gd, gf, gm) in enumerate(table, 1):
                     infos[c] = {"league": L, "group": gi + 1, "pos": pos, "pts": pts, "n": len(g), "table": names, "games": gm,
@@ -1092,7 +1151,7 @@ class World:
             season[c].append({"kind": "unl", "code": "UNL", "year": tyear, "games": inf["games"], "opp": inf["opp"], "info": inf})
 
     # ---------- клуб за сезон: все турниры ----------
-    def season_winners(self, res, lid):
+    def season_winners(self, res, lid, nation=None):
         """Победители завершившихся турниров до переходов между дивизионами."""
         country = self.d.leagues[lid]["country"]
         major_leagues = (self.d.top_league.get(c) for c in ("ENG", "ESP", "GER", "ITA", "FRA"))
@@ -1107,6 +1166,7 @@ class World:
         if country in res["supercups"]:
             cups["supercup"] = res["supercups"][country]["winner"]
         return {
+            "ranking": {c: row for c, row in res.get("ranking", {}).items() if row["rank"] <= 10 or c == nation},
             "club": {code: res["cont"][code]["winner"] for code in CONT_ORDER if code in res["cont"]},
             "national": {code: res["nat"][code]["winner"] for code in (*NAT_ORDER, "UNL") if code in res["nat"]},
             "leagues": leagues,
@@ -1223,7 +1283,7 @@ class World:
                     b -= LEAD_FADE * (b - second - LEAD_GAP)
                 self.base[c] = b
         for c in self.nat:
-            self.nat[c] = max(0.0, min(100.0, self.nat[c] + 0.08 * (self.d.nat_strength[c] - self.nat[c]) + rng.gauss(0, 1.0)))
+            self.nat_form[c] = max(-4, min(4, 0.82 * self.nat_form[c] + rng.gauss(0, 1.0)))
         self.prev_uel_winner = res["cont"].get("UEL", {}).get("winner")
         self.year += 1
         return changed
@@ -1258,6 +1318,8 @@ class World:
     # ---------- сохранение ----------
     def to_dict(self):
         return {"year": self.year, "score": self.score, "base": self.base, "club_league": self.club_league,
+                "fifa": self.fifa, "nat_form": self.nat_form, "nat_reference": self.nat_reference,
+                "generations": self.generations,
                 "nat": self.nat, "prev_uel_winner": self.prev_uel_winner, "unl_div": self.unl_div, "hegemon": self.hegemon,
                 "heg_last": self.heg_last, "previous_results": self.previous_results, "uefa_history": self.uefa_history,
                 "form": self._form, "league_clubs": self.league_clubs,
@@ -1278,6 +1340,10 @@ class World:
             self.score = {c: d["score"].get(c, self.d.clubs[c]["score"]) for c in self.d.clubs}
             self.base = {c: d["base"].get(c, self.d.clubs[c]["score"]) for c in self.d.clubs}
             self.nat = {c: d["nat"].get(c, self.d.nat_strength[c]) for c in self.d.nat_strength}
+            self.fifa.update({c: v for c, v in d.get("fifa", {}).items() if c in self.nat})
+            self.nat_form.update(d.get("nat_form", {}))
+            self.nat_reference = d.get("nat_reference")
+            self.generations = d.get("generations", {})
         self.unl_div = {c: l for c, l in (d.get("unl_div") or {}).items() if c in self.nat} or self._unl_divisions()
         self.hegemon = {l: h for l, h in (d.get("hegemon") or {}).items() if l in self.d.leagues and h.get("club") in self.d.clubs}
         self.heg_last = {c: y for c, y in (d.get("heg_last") or {}).items() if c in self.d.clubs}
