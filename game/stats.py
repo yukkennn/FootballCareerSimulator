@@ -119,8 +119,15 @@ def nat_points(stages):
     """stages: [(код турнира, стадия)] сборной за сезон."""
     return sum(NAT_PTS.get(code, {}).get(st, 0) for code, st in stages)
 
-# голосование за Золотой мяч исторически любит атакующих: вратари и защитники выигрывают его крайне редко
+# Поправка для награды лучшему молодому игроку.
 BDO_APPEAL = {"GK": 0.7, "CB": 0.8, "LB": 0.8, "RB": 0.8, "CDM": 0.9, "CM": 0.95}
+
+# В Золотом мяче смягчаем преимущество от низкой нормы голов и передач
+# и командных сухих матчей только в оценке личной игры за сезон.
+BALLON_PERFORMANCE_WEIGHT = {
+    "GK": 0.80, "CB": 0.80, "LB": 0.80, "RB": 0.80,
+    "CDM": 0.80, "CM": 0.85, "LM": 0.95, "RM": 0.95, "CAM": 0.95,
+}
 
 def ballon_points(pos, apps, goals, assists, cs, ls, ovr, team_pts):
     wg, wa, wp, wc = PTS_W[pos]
@@ -229,11 +236,12 @@ def rank_ballon(candidates, rng):
         cohort = rates[player["pos"]]
         centre = max(0.75, (median(cohort) * len(cohort) + 5) / (len(cohort) + 5)) if cohort else 1.0
         relative = player["award_rate"] / centre
+        weight = BALLON_PERFORMANCE_WEIGHT.get(player["pos"], 1.0)
         workload = min(1.08, math.sqrt(player["apps"] / 42))
         league = 0.4 + 0.6 * player["ls"] / 100
         results = player["award_evidence"]["results"]
         parts = {
-            "performance": round(38 * math.log1p(clamp(relative, 0, 5)) * workload * league, 1),
+            "performance": round(38 * math.log1p(clamp(relative, 0, 5)) * workload * league * weight, 1),
             "deciding": round(min(9.0, player["award_late"]), 1),
             "titles": round(0.75 * sum(r["points"] for r in results if r["stage"] == "W"), 1),
             "progress": round(0.75 * sum(r["points"] for r in results if r["stage"] != "W"), 1),

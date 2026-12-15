@@ -410,7 +410,7 @@ class CoachScreens:
     def p_tactic(self):
         t = self.last_form.get("tactic") or "balanced"
         self.ctx["tactic"] = t
-        checkpoint = self.view in ("transfer", "mid")
+        checkpoint = self.view in ("coach", "transfer", "mid")
         if checkpoint:
             self.career.coach["tactic"] = t
             self.save()
@@ -496,15 +496,18 @@ class CoachScreens:
     def a_c_formation(self, f):
         self.career.coach["formation"] = f
         squad_mod.apply_to_world(self.career)
+        self.save()
 
     def a_c_rotation(self, r):
         self.career.coach["rotation"] = r
         squad_mod.apply_to_world(self.career)
+        self.save()
 
     def a_lineup_set(self, arg):
         i, pid = arg.split("|", 1)
         squad_mod.set_lineup(self.career, int(i), pid)
         squad_mod.apply_to_world(self.career)
+        self.save()
 
     def a_lineup_auto(self, on):
         s = self.career.coach

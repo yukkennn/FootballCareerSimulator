@@ -39,6 +39,23 @@ class SeasonRules(unittest.TestCase):
         self.assertEqual(ranked[0]["pts"], round(sum(ranked[0]["parts"].values()), 1))
         self.assertEqual(award_breakdown_lines([{"name": "Old save"}]), [])
 
+    def test_ballon_position_only_scales_individual_performance(self):
+        common = {"apps": 42, "ls": 100, "ovr": 90, "award_rate": 1, "award_late": 3,
+                  "award_evidence": {"results": [{"stage": "W", "points": 20},
+                                                 {"stage": "F", "points": 8}]}}
+        groups = [("ST", "CF", "LW", "RW"), ("CAM", "LM", "RM"), ("CM",),
+                  ("GK", "CB", "LB", "RB", "CDM")]
+        candidates = [dict(common, pos=pos) for group in groups for pos in group]
+        ranked = rank_ballon(candidates, random.Random(1))
+        performance = {row["pos"]: row["parts"]["performance"] for row in ranked}
+        for group, expected in zip(groups, (26.3, 25.0, 22.4, 21.1)):
+            for pos in group:
+                self.assertEqual(performance[pos], expected)
+        for row in ranked:
+            parts = row["parts"]
+            self.assertEqual((parts["titles"], parts["progress"], parts["deciding"], parts["ovr"]),
+                             (15, 6, 3, 5.5))
+
     def test_ballon_vote_can_only_change_a_close_result(self):
         class Vote:
             def __init__(self):

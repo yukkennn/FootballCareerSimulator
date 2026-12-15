@@ -192,6 +192,7 @@ class WebApp(CoachScreens):
 
     def save(self):
         saves.save(self.career)
+        self._out["save"] = True
 
     # ------------------------------------------------------------------ старт
     def v_start(self):
@@ -203,6 +204,9 @@ class WebApp(CoachScreens):
         modes = "".join(f'<button class="chip{" on" if f["mode"] == m else ""}" data-act="mode" data-arg="{m}">{svg("ball" if m == "player" else "board")}{esc(tr("start.mode_" + m))}</button>'
                         for m in ("player", "coach"))
         mode = f'<div class="panel a-mode"><div class="muted small">{esc(tr("start.mode"))}</div><div class="tabs">{modes}</div></div>'
+        latest = max(saves.saves_dir().glob("*.json"), key=lambda p: p.stat().st_mtime, default=None)
+        if latest:
+            mode = btn(esc(tr("web.resume")), "open_save", latest.stem, "primary") + mode
         fields = []
         for key in ("first", "last"):
             invalid = ""
@@ -296,6 +300,7 @@ class WebApp(CoachScreens):
 
     def a_lang(self, lang):
         i18n.set_lang(lang)
+        self._out["save"] = True
 
     def a_start(self, _):
         f = self.form
@@ -316,6 +321,7 @@ class WebApp(CoachScreens):
             self._out["toast"] = tr("web.pick_pos"); return
         h = max(HEIGHT_MIN, min(HEIGHT_MAX, int(f["height"])))
         self.career = Career(self.d, name, f["nat"], f["pos"], 1, lang=i18n.LANG, foot=f["foot"], height=h)
+        self.save()
         self.go("summary")
 
     def a_home(self, _):
@@ -336,6 +342,7 @@ class WebApp(CoachScreens):
 
     def a_reroll(self, _):
         self.career.reroll()
+        self.save()
 
     def a_to_academy(self, _):
         self.go("academy")
@@ -805,6 +812,7 @@ class WebApp(CoachScreens):
 
     def a_delete_save(self, sid):
         saves.delete(self._save_path(sid)); self.modal = None
+        self._out["save"] = True
 
     def a_export_save(self, sid):
         path = self._save_path(sid)
@@ -819,4 +827,5 @@ class WebApp(CoachScreens):
         except Exception:
             self._out["toast"] = tr("web.import_bad"); return
         (saves.saves_dir() / f"{sid}.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        self._out["save"] = True
         self._out["toast"] = tr("web.import_ok", name=data.get("name", ""))
