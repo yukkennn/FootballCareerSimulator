@@ -107,7 +107,8 @@ def club_award_result(comp, ls, tier):
 
 
 def club_award_results(comps, performances, ls, tier):
-    return [club_award_result(comp, ls, tier) for comp, perf in zip(comps, performances)
+    return [dict(club_award_result(comp, ls, tier), share=perf["games"] / comp["team_games"], tier=tier)
+            for comp, perf in zip(comps, performances)
             if award_participation(perf["games"], comp["team_games"])
             and club_result_points(comp, ls, tier)]
 
@@ -125,8 +126,8 @@ BDO_APPEAL = {"GK": 0.7, "CB": 0.8, "LB": 0.8, "RB": 0.8, "CDM": 0.9, "CM": 0.95
 # В Золотом мяче смягчаем преимущество от низкой нормы голов и передач
 # и командных сухих матчей только в оценке личной игры за сезон.
 BALLON_PERFORMANCE_WEIGHT = {
-    "GK": 0.80, "CB": 0.80, "LB": 0.80, "RB": 0.80,
-    "CDM": 0.80, "CM": 0.85, "LM": 0.95, "RM": 0.95, "CAM": 0.95,
+    "GK": 0.60, "CB": 0.65, "LB": 0.70, "RB": 0.70,
+    "CDM": 0.70, "CM": 0.80, "LM": 0.95, "RM": 0.95, "CAM": 0.95,
 }
 
 def ballon_points(pos, apps, goals, assists, cs, ls, ovr, team_pts):
@@ -225,6 +226,32 @@ def award_evidence(pos, performances, results):
     }
 
 
+# Отдельная шкала ЗМ. Общие CONT_PTS и NAT_PTS используются и в других наградах.
+BALLON_RESULTS = {"UCL": {"W": 22, "F": 6, "SF": 3, "QF": 2}, "WC": {"W": 25}}
+
+
+def ballon_result_points(result):
+    return BALLON_RESULTS.get(result.get("code"), {}).get(result["stage"], 0.75 * result["points"])
+
+
+def ballon_title_bonus(results):
+    """Один лучший бонус с учётом участия в каждом выигранном турнире."""
+    wins = {r["code"]: r["share"] for r in results
+            if r["stage"] == "W" and "share" in r and r["tier"] == 1}
+    league = wins.get("league", 0)
+    cup = wins.get("cup", 0)
+    ucl = wins.get("UCL", 0)
+    extra = max(wins.get(code, 0) for code in ("supercup", "league_cup", "USC"))
+    bonuses = {
+        "domestic_double": min(league, cup, 0.75),
+        "continental_double": 3 * min(league, ucl, 0.75),
+        "treble": 5 * min(league, cup, ucl, 0.75),
+        "treble_plus": 6 * min(league, cup, ucl, extra, 0.75),
+    }
+    key = max(bonuses, key=bonuses.get)
+    return {key: round(bonuses[key] / 0.75, 1)} if bonuses[key] else {}
+
+
 def rank_ballon(candidates, rng):
     """Общее голосование для управляемого игрока и соперников в обеих карьерах."""
     rates = defaultdict(list)
@@ -239,15 +266,18 @@ def rank_ballon(candidates, rng):
         weight = BALLON_PERFORMANCE_WEIGHT.get(player["pos"], 1.0)
         workload = min(1.08, math.sqrt(player["apps"] / 42))
         league = 0.4 + 0.6 * player["ls"] / 100
-        results = player["award_evidence"]["results"]
+        evidence = player["award_evidence"]
+        results = [dict(r, vote_points=ballon_result_points(r)) for r in evidence["results"]]
         parts = {
             "performance": round(38 * math.log1p(clamp(relative, 0, 5)) * workload * league * weight, 1),
-            "deciding": round(min(9.0, player["award_late"]), 1),
-            "titles": round(0.75 * sum(r["points"] for r in results if r["stage"] == "W"), 1),
-            "progress": round(0.75 * sum(r["points"] for r in results if r["stage"] != "W"), 1),
-            "ovr": round((player["ovr"] - 80) * 0.55, 1),
+            "deciding": round(min(14.0, player["award_late"] * 14 / 9), 1),
+            "titles": round(sum(r["vote_points"] for r in results if r["stage"] == "W"), 1),
+            **ballon_title_bonus(results),
+            "progress": round(sum(r["vote_points"] for r in results if r["stage"] != "W"), 1),
+            "ovr": round((player["ovr"] - 80) * 0.15, 1),
         }
-        ranked.append(dict(player, pts=round(sum(parts.values()), 1), parts=parts))
+        ranked.append(dict(player, pts=round(sum(parts.values()), 1), parts=parts,
+                           award_evidence=dict(evidence, results=results)))
     if not ranked:
         return ranked
     leader = max(player["pts"] for player in ranked)

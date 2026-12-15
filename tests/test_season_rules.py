@@ -12,7 +12,7 @@ from game.career import Career
 from game.data import GameData
 from game.euro_draw import draw_league_phase
 from game import coaches, squad
-from game.stats import (award_late_stage, award_match_rate, club_award_results, competition_performance,
+from game.stats import (award_late_stage, award_match_rate, ballon_title_bonus, club_award_results, competition_performance,
                         national_finals_comp, rank_ballon)
 from game.text import award_breakdown_lines
 from game.web.coach import best_coach_html
@@ -35,6 +35,9 @@ class SeasonRules(unittest.TestCase):
         keeper = dict(common, name="Keeper", pos="GK", award_rate=award_match_rate("GK", 45, 0, 0, 34))
         striker = dict(common, name="Striker", pos="ST", award_rate=award_match_rate("ST", 45, 19, 2, 0))
         ranked = rank_ballon([striker, keeper], NoNoise())
+        self.assertEqual(ranked[0]["name"], "Striker")
+        # An exceptional contribution in decisive games can still put the keeper first.
+        ranked = rank_ballon([striker, dict(keeper, award_late=9)], NoNoise())
         self.assertEqual(ranked[0]["name"], "Keeper")
         self.assertEqual(ranked[0]["pts"], round(sum(ranked[0]["parts"].values()), 1))
         self.assertEqual(award_breakdown_lines([{"name": "Old save"}]), [])
@@ -44,17 +47,17 @@ class SeasonRules(unittest.TestCase):
                   "award_evidence": {"results": [{"stage": "W", "points": 20},
                                                  {"stage": "F", "points": 8}]}}
         groups = [("ST", "CF", "LW", "RW"), ("CAM", "LM", "RM"), ("CM",),
-                  ("GK", "CB", "LB", "RB", "CDM")]
+                  ("LB", "RB", "CDM"), ("CB",), ("GK",)]
         candidates = [dict(common, pos=pos) for group in groups for pos in group]
         ranked = rank_ballon(candidates, random.Random(1))
         performance = {row["pos"]: row["parts"]["performance"] for row in ranked}
-        for group, expected in zip(groups, (26.3, 25.0, 22.4, 21.1)):
+        for group, expected in zip(groups, (26.3, 25.0, 21.1, 18.4, 17.1, 15.8)):
             for pos in group:
                 self.assertEqual(performance[pos], expected)
         for row in ranked:
             parts = row["parts"]
             self.assertEqual((parts["titles"], parts["progress"], parts["deciding"], parts["ovr"]),
-                             (15, 6, 3, 5.5))
+                             (15, 6, 4.7, 1.5))
 
     def test_ballon_vote_can_only_change_a_close_result(self):
         class Vote:
@@ -68,10 +71,44 @@ class SeasonRules(unittest.TestCase):
                   "award_evidence": {"results": []}}
         star = dict(common, name="Leader", ovr=90)
         close = dict(common, name="Close", ovr=89)
-        behind = dict(common, name="Behind", ovr=84)
+        behind = dict(common, name="Behind", ovr=82)
         ranked = rank_ballon([star, close, behind], Vote())
         self.assertEqual([row["name"] for row in ranked], ["Close", "Leader", "Behind"])
         self.assertEqual(ranked[2]["parts"]["vote"], 0)
+
+    def test_ballon_tournament_points_and_saved_breakdown(self):
+        for code, stage, raw, points in (("UCL", "W", 25, 22), ("UCL", "F", 14, 6),
+                                         ("UCL", "SF", 8, 3), ("UCL", "QF", 4, 2),
+                                         ("WC", "W", 30, 25)):
+            result = dict(code=code, stage=stage, points=raw, name_ru=code, name_en=code)
+            evidence = dict(games=45, goals=30, assists=5, matches=[], results=[result])
+            player = dict(name="Test", pos="ST", apps=45, ls=100, ovr=90,
+                          award_rate=1, award_late=12, award_evidence=evidence)
+            winner = rank_ballon([player], random.Random(1))[0]
+            parts = winner["parts"]
+            self.assertEqual(parts["titles" if stage == "W" else "progress"], points)
+            self.assertEqual(parts["deciding"], 14)
+            self.assertIn(f"+{points:.1f}", award_breakdown_lines([winner])[0][1])
+            self.assertNotIn("vote_points", result)
+            self.assertIn(f"+{raw * 0.75:.1f}", award_breakdown_lines([dict(winner, award_evidence=evidence)])[0][1])
+
+    def test_ballon_only_best_earned_combination_counts(self):
+        def bonus(tier=1, **appearances):
+            comps = [dict(code=code, name_en=code, name_ru=code, team_games=12,
+                          result={"rank": 1} if code == "league" else {"stage": "W"})
+                     for code in appearances]
+            performances = [{"games": games} for games in appearances.values()]
+            return ballon_title_bonus(club_award_results(comps, performances, 100, tier))
+
+        self.assertEqual(bonus(league=12, cup=9), {"domestic_double": 1})
+        self.assertEqual(bonus(league=12, UCL=9, cup=2), {"continental_double": 3})
+        self.assertEqual(bonus(league=12, UCL=9, cup=9), {"treble": 5})
+        for extra in ("USC", "supercup", "league_cup"):
+            self.assertEqual(bonus(league=12, UCL=9, cup=9, **{extra: 9}), {"treble_plus": 6})
+        self.assertEqual(bonus(league=12, UCL=9, cup=9, USC=3), {"treble": 5})
+        self.assertEqual(bonus(league=6, UCL=9, cup=9, USC=9), {"treble_plus": 4})
+        self.assertEqual(bonus(league=2, UCL=12, cup=12), {})
+        self.assertEqual(bonus(league=12, cup=12, tier=2), {})
 
     def test_award_breakdown_displays_the_first_five_places(self):
         top = [{"name": f"Nominee {place}", "pts": 10 - place, "parts": {"club": 10 - place}}

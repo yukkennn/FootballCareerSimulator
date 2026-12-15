@@ -76,7 +76,7 @@ def award_breakdown_lines(top):
         for result in results:
             name = trophy_name(result)
             finish = stage(result["stage"]) if result["stage"] else tr("vote.league_place", n=result["rank"])
-            points = result["points"] * (0.75 if evidence else 1)
+            points = result.get("vote_points", result["points"] * (0.75 if evidence else 1))
             competitions.append(f"{name} ({finish}) +{points:.1f}")
         if competitions:
             details.append(" · ".join(competitions))
