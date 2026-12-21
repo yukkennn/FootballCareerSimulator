@@ -169,6 +169,25 @@ input[type=range] { width: 100%; accent-color: var(--accent); height: 32px; }
 .tbl tr.z-top td { background: #173322; }
 .tbl tr.z-po td { background: #1e2a38; }
 .tbl tr.z-out td { color: var(--muted); }
+.club-entry { border-top: 1px solid var(--line); padding: 8px 12px 10px; font-size: 13px; }
+.standings { container-type: inline-size; }
+.tbl.routes tr.me td { background: var(--me); }
+.tbl.routes td:first-child { box-shadow: inset 3px 0 var(--stripe, transparent); }
+.tbl.routes :is(td, th):last-child { text-align: left; padding-left: 12px; }
+.tbl.routes td:last-child { font-size: 12.5px; font-weight: 600; vertical-align: middle; }
+.tbl.routes td:last-child span { display: block; }
+.tbl.routes td:nth-child(2) { overflow-wrap: anywhere; }
+.tbl.routes td:nth-child(4) { white-space: nowrap; }
+/* На узкой карточке подпись уходит под клуб, цифровые колонки остаются на месте. */
+@container (max-width: 600px) {
+  .tbl.routes, .tbl.routes :is(thead, tbody) { display: block; }
+  .tbl.routes tr { display: grid; grid-template-columns: 28px minmax(0, 1fr) 26px 60px 50px 30px; }
+  .tbl.routes :is(th, td) { padding: 6px 2px; font-size: 13px; }
+  .tbl.routes :is(th, td):first-child { grid-row: 1 / 3; padding-left: 8px; }
+  .tbl.routes th:last-child, .tbl.routes td:last-child:empty { display: none; }
+  .tbl.routes td:last-child { grid-column: 2 / -1; padding: 0 2px 5px; font-size: 12px; }
+  .tbl.routes tr:has(td:last-child:not(:empty)) td:nth-child(n+2):not(:last-child) { padding-bottom: 1px; border-bottom: 0; }
+}
 .res { font-size: 12.5px; }
 .cap { color: var(--muted); font-size: 12.5px; padding: 6px 12px; }
 details.sub { border-top: 1px solid var(--line); }

@@ -4,7 +4,7 @@ from .. import i18n
 from ..i18n import tr
 from ..text import (trophy_name, stage, event_text, intl_line, lang_name, club_result, nat_comp_name, nat_result, group_line,
                     season_award_names, score_text, chronicle_text, season_winner_names, FEATURED_WINNERS, qualification_text,
-                    award_breakdown_lines, ranking_rows)
+                    award_breakdown_lines, ranking_rows, league_labels, qualification_basis)
 from ..ui import theme
 from .parts import esc, flag, logo
 
@@ -18,22 +18,39 @@ def _table(head, rows, cls=""):
     th = "".join(f"<th>{h}</th>" for h in head)
     return f'<table class="tbl {cls}"><thead><tr>{th}</tr></thead><tbody>{"".join(rows)}</tbody></table>'
 
-def _tr(cells, cls=""):
-    return f'<tr class="{cls}">' + "".join(f"<td>{c}</td>" for c in cells) + "</tr>"
+def _tr(cells, cls="", stripe=None):
+    style = f' style="--stripe:{stripe}"' if stripe else ""
+    return f'<tr class="{cls}"{style}>' + "".join(f"<td>{c}</td>" for c in cells) + "</tr>"
 
 def league_table_html(x, d, me):
     t = x.get("table")
     if not t:
         return ""
+    destinations = x.get("destinations") or {}
     rows = []
     for i, (cid, w, dr, l, gf, ga, pts) in enumerate(t, 1):
         cls = "me" if cid == me else ("first" if i == 1 else "")
-        rows.append(_tr([i, _club(d, cid), w + dr + l, f"{w}-{dr}-{l}", f"{gf}:{ga}", f"<b>{pts}</b>"], cls))
+        cells = [i, _club(d, cid), w + dr + l, f"{w}-{dr}-{l}", f"{gf}:{ga}", f"<b>{pts}</b>"]
+        dest = destinations.get(cid, {})
+        labels = league_labels(dest)
+        if destinations:
+            tags = []
+            for code, label in labels:
+                entry = dest.get("entry")
+                hint = f' title="{esc(qualification_basis(entry, d))}"' if entry and code == entry["code"] else ""
+                tags.append(f'<span style="color:{theme.LEAGUE_COLORS[code]}"{hint}>{esc(label)}</span>')
+            cells.append("".join(tags))
+        rows.append(_tr(cells, cls, theme.LEAGUE_COLORS[labels[0][0]] if labels else None))
     r = x["result"]
     cap = tr("tbl.league_caption", r=r["rank"], n=r["n"], pts=r["pts"])
     head = ["#", tr("col.club"), tr("tbl.p"), f'{tr("tbl.w")}-{tr("tbl.d")}-{tr("tbl.l")}', tr("tbl.goals"), tr("tbl.pts")]
-    return (f'<details class="sub dopen"><summary>{esc(lang_name(x))} · <span class="{"gold" if r["rank"] == 1 else "muted"}">{esc(cap)}</span></summary>'
-            + _table(head, rows, "league") + "</details>")
+    note = ""
+    if destinations:
+        head.append(tr("tbl.forecast" if x.get("provisional") else "tbl.next"))
+        if x.get("provisional"):
+            note = f'<div class="cap">{esc(tr("tbl.provisional"))}</div>'
+    return (f'<details class="sub dopen standings"><summary>{esc(lang_name(x))} · <span class="{"gold" if r["rank"] == 1 else "muted"}">{esc(cap)}</span></summary>'
+            + note + _table(head, rows, "league routes" if destinations else "league") + "</details>")
 
 def _stage_table_html(x, d, me):
     t, r = x.get("table"), x["result"]
@@ -147,9 +164,11 @@ def season_winners_html(s, d):
         head = ["#", tr("report.nation"), "OVR", tr("report.fifa_score"), "+/−"]
         body += (f'<details class="sub"><summary>{esc(tr("report.fifa"))}</summary>'
                  f'{_table(head, ranking, "league")}</details>')
-    qualification = qualification_text(s, d)
-    entry = f'<div class="pad gold">{esc(qualification)}</div>' if qualification else ""
-    return f'<div class="blk"><div class="bh">{esc(tr("report.winners"))}</div>{body}{entry}</div>'
+    return f'<div class="blk"><div class="bh">{esc(tr("report.winners"))}</div>{body}</div>'
+
+def club_qualification_html(s, d):
+    text = qualification_text(s, d)
+    return f'<div class="club-entry gold">{esc(text)}</div>' if text else ""
 
 def season_html(c, d, s, open_details=False):
     gk = c.pos == "GK"
@@ -174,7 +193,8 @@ def season_html(c, d, s, open_details=False):
     if s.get("rating"):
         extra.append(tr("report.rating", r=f"{s['rating']:.2f}"))
     h.append('<div class="s-cols"><div class="s-l">')          # широкий экран: клуб и сборная слева, трофеи и события справа
-    h.append(f'<div class="blk">{_table(head, rows, "comps")}<div class="muted small pad">{esc(" · ".join(extra))}</div></div>')
+    h.append(f'<div class="blk">{_table(head, rows, "comps")}<div class="muted small pad">{esc(" · ".join(extra))}</div>'
+             f'{club_qualification_html(s, d)}</div>')
     # --- сборная
     if s.get("nat_comps"):
         intl = s["intl"] or {}

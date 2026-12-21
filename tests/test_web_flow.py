@@ -1,6 +1,7 @@
 """Прогон веб-интерфейса без браузера: все экраны режима игрока, сохранения, экспорт и импорт.
 Запуск: python tests/test_web_flow.py (домашняя папка подменяется на временную, настоящие сохранения не трогаются)."""
 import json, os, sys, tempfile
+from html import escape
 from pathlib import Path
 
 home = tempfile.mkdtemp()
@@ -10,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from game.web.app import WebApp
 from game.web.report import season_winners_html
 from game.i18n import tr
-from game.text import lang_name
+from game.text import lang_name, league_labels, qualification_text
 from game.career import Career
 from game.data import GameData
 
@@ -33,6 +34,18 @@ def check_winners(app, season, html):
     headline = tr("report.winners")
     block = season_winners_html(season, app.d)
     assert headline in block and block in html
+    entry = qualification_text(season, app.d)
+    if entry:
+        assert escape(entry) not in block and escape(entry) in html.split(block)[0]
+    league = season["comps"][0]
+    if season.get("youth"):
+        assert "destinations" not in league
+    else:
+        places = league["destinations"]
+        assert places.get(season["club"], {}).get("entry") == season.get("next_entry")
+        for dest in places.values():
+            for _, label in league_labels(dest):
+                assert label in html, label
     ranking = winners["ranking"]
     assert app.career.nat in ranking and len(ranking) in (10, 11)
     assert tr("report.fifa") in block and f'{ranking[app.career.nat]["points"]:.1f}' in block
@@ -208,6 +221,8 @@ def run_coach(lang, seasons=6):
         if k == 0:
             act(app, "open_save", sid)
             assert app.view == "mid" and app.career.coach.get("window") is None
+        if app.career._coach_pending["mid"]["destinations"]:
+            assert tr("tbl.provisional") in app.render()
         out = act(app, "mid_done", "", {"tactic": "balanced"})
         assert app.view == "creport", app.view
         check_winners(app, app.career.coach["seasons"][-1], out["html"])

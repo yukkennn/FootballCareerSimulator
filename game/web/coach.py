@@ -10,7 +10,7 @@ from .. import stars as stars_mod
 from ..ui import theme
 from ..icons import svg
 from .parts import esc, btn, logo, club_card, kv, flag
-from .report import league_table_html, details_html, ballon_html, season_winners_html, award_breakdown_html
+from .report import league_table_html, details_html, ballon_html, season_winners_html, award_breakdown_html, club_qualification_html
 
 POS_ORDER = ["GK", "CB", "LB", "RB", "CDM", "CM", "CAM", "LM", "RM", "LW", "RW", "CF", "ST"]
 # сортировка рынка: (ключ, номер столбца как в десктопной версии, по убыванию)
@@ -228,7 +228,7 @@ def coach_season_html(c, d, r):
     lines += [f'<div class="award">★ {esc(award_name(a))}</div>' for a in r["awards"]]
     lines += [f'<div class="ev">• {esc(tr("event." + e["t"]))}</div>' for e in r.get("events", [])]
     h.append('<div class="s-cols"><div class="s-l">')            # широкий экран: итоги слева, руководство справа
-    h.append(f'<div class="blk"><div class="pad lines">{"".join(lines)}</div></div>')
+    h.append(f'<div class="blk"><div class="pad lines">{"".join(lines)}</div>{club_qualification_html(r, d)}</div>')
     # --- руководство
     a, b = r["anger_before"], r["anger_after"]
     v = r.get("verdict")
@@ -781,6 +781,7 @@ class CoachScreens:
             right = f'<details class="panel dopen"><summary class="b">{esc(tr("tab.lineup"))}</summary>{self.lineup_html()}</details>'
         lg = d.leagues[mid["lid"]]
         x = {"name_ru": f"{tr('mid.table')}: {lg['name']}", "name_en": f"{tr('mid.table')}: {lg['name']}", "table": mid["table"],
+             "destinations": mid.get("destinations"), "provisional": True,
              "result": {"rank": mid["rank"], "n": mid["n"], "pts": next(r[6] for r in mid["table"] if r[0] == cid)}}
         left += '<div class="blk">' + league_table_html(x, d, cid).replace("<details", "<details open", 1) + "</div>"
         body = f'<div class="m-top">{top}</div><div class="m-bot"><div class="s-l">{left}</div><div class="s-r">{right}</div></div>'

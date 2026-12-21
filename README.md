@@ -103,6 +103,10 @@ for the season. Access list: `EURO_ACCESS` in `game/world.py`.
 
 The five-season association ranking determines each country's basic European places. The two associations with the best results in a single season each earn one extra Champions League place for the following season. Season points are averaged over the country's participating clubs, including those eliminated in qualifying. Club coefficients are used to seed the league-phase draw, which also takes opponents' associations into account. The season report shows how your club qualified and where it enters.
 
+**League tables.** The club section explains how your team qualified. Each row in the final standings shows the club's continental competition and entry round, including places earned through cups or an extra UEFA spot. The coach's mid-season table projects places from current standings. Final results are saved with the season.
+
+England, Spain, Italy, Germany and France have multiple playable divisions. Their tables show automatic promotion, relegation and play-off outcomes. In Germany and France, the club third from bottom plays a two-legged tie to stay up. Leagues with no playable tier below them have no relegation zone.
+
 ## Season reports and competitions
 
 Player and coach reports show the winners of the main tournaments at a glance. Open **All winners** for the other competitions, including the top five domestic leagues. Club crests identify teams in standings, cup ties and award tables. Flags identify national teams and domestic competitions, and federation labels identify international competitions.
@@ -277,6 +281,10 @@ macOS / Linux: `./run.sh`.
 `EURO_ACCESS` в `game/world.py`.
 
 Базовые квоты стран в еврокубках зависят от рейтинга ассоциаций за пять сезонов. Две страны с лучшим результатом за отдельный сезон получают ещё по одному месту в Лиге чемпионов на следующий сезон. Для этого очки страны делятся на число её клубов-участников, включая выбывших в квалификации. Клубные коэффициенты определяют посев при жеребьёвке общего этапа. При подборе соперников учитываются их ассоциации. В итогах сезона видно, за что клуб получил путёвку и с какого этапа начнёт турнир.
+
+**Таблицы лиг.** В клубном блоке отчёта указано, за что команда получила путёвку. В итоговой таблице у каждого клуба видны турнир и стартовый раунд, в том числе при выходе через кубок или по дополнительной квоте УЕФА. В середине сезона тренер видит прогноз по текущим местам. Окончательные результаты сохраняются вместе с сезоном.
+
+В Англии, Испании, Италии, Германии и Франции доступны несколько дивизионов. В таблицах отмечены прямое повышение, вылет и результаты плей-офф. В Германии и Франции третья команда с конца играет два стыковых матча за сохранение места. Если в игре нет дивизиона ниже, зона вылета не показывается.
 
 ## Итоги сезона и турниры
 

@@ -305,6 +305,7 @@ class CoachCareer:
         anger_mid = round(clamp(s["anger"] + max(0.0, mid_pts), 0.0, 100.0), 1)   # в середине сезона руководство только копит недовольство
         mid = {"rank": rank, "n": len(ht["order"]), "target": target, "kind": kind, "tactic": t1, "anger_before": s["anger"],
                "anger": anger_mid, "points": mid_pts, "fired": anger_mid >= FIRE_AT, "lid": lid, "squad_events": sq_events,
+               "destinations": w.league_destinations(res, lid, provisional=True),
                "table": [[x, ht["w"][x], ht["d"][x], ht["l"][x], ht["gf"][x], ht["ga"][x], ht["pts"][x]] for x in ht["order"]]}
         c._coach_pending = {"res": res, "mid": mid, "rival_exp": rival_exp}
         return mid
@@ -355,6 +356,7 @@ class CoachCareer:
             res_x = {k: v for k, v in x["result"].items() if k != "gtable"}
             rec["comps"].append({"code": x["code"], "name_en": x["name_en"], "name_ru": x["name_ru"], "games": 0, "goals": 0, "assists": 0,
                                  "cs": 0, "team_games": x["team_games"], "result": res_x, "table": x.get("table")})
+        rec["comps"][0]["destinations"] = w.league_destinations(res, lid)
         # «Лучший тренер мира»: тренеры клубов мира против тренера-игрока (до переходов между дивизионами)
         me_parts = None if fired_mid else coaches_mod.point_breakdown(c, res, cid, exp_rank, s["rating"])
         me_pts = sum(me_parts.values()) if me_parts else -99.0

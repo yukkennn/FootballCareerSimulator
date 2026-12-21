@@ -207,6 +207,7 @@ class Career:
             mu = self._youth_season(rec, res, team_comps, share, ovr, attrs, team, score, add_trophy)
         else:
             mu, club_performances = self._senior_season(rec, team_comps, share, ovr, attrs, team_eff, add_trophy)
+            rec["comps"][0]["destinations"] = w.league_destinations(res, lid)
         for k in ("games", "goals", "assists", "cs"):
             rec[k] = sum(c[k] for c in rec["comps"])
         cs_perf = (rec["cs"] - mu[2]) / max(4.0, mu[2])

@@ -1,6 +1,13 @@
 BG, PANEL, PANEL2, TEXT, MUTED, ACCENT, GOLD, RED = "#10141a", "#1a212b", "#232c39", "#e8ecf1", "#8d98a8", "#2ecc71", "#f5c542", "#e55353"
 AWARD, AWARD_BG = "#7de3ff", "#15303b"          # личные награды: голубой (трофеи команды - золотые)
 NATIONAL = "#ffa25c"                            # трофеи сборной
+LEAGUE_COLORS = {
+    "UCL": "#77b5ff", "UEL": "#ffab61", "UECL": "#59d998",
+    "LIB": "#77b5ff", "SUD": "#ffab61", "ACLE": "#77b5ff", "CCC": "#77b5ff",
+    "promoted": "#59d998", "promoted_playoff": "#59d998", "promotion_playoff": AWARD,
+    "missed_promotion": "#a7b7cb", "relegated": "#ff8085", "relegated_playoff": "#ff8085",
+    "relegation_playoff": "#ffab61", "survived": "#ffd177",
+}
 
 STYLE = f"""
 * {{ font-family: "Segoe UI", "Noto Sans", "DejaVu Sans", Arial, sans-serif; font-size: 14px; color: {TEXT}; }}

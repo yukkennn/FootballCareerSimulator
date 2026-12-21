@@ -6,6 +6,7 @@ import unittest
 from collections import Counter
 from itertools import combinations
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -17,9 +18,9 @@ from game import coaches, i18n, squad
 from game.stats import (award_late_stage, award_match_rate, ballon_result_points, ballon_title_bonus,
                         club_award_results, competition_performance, national_award_result, national_finals_comp,
                         rank_ballon, world_cup_points)
-from game.text import award_breakdown_lines
+from game.text import award_breakdown_lines, league_labels, qualification_text
 from game.web.coach import best_coach_html
-from game.web.report import season_winners_html
+from game.web.report import league_table_html, season_html, season_winners_html
 from game.world import World, UEFA_QUALIFYING
 
 
@@ -342,6 +343,101 @@ class SeasonRules(unittest.TestCase):
                 actual = second["cont"][entry["code"]]["res"][club]
                 qualifying = [m["stage"] for m in actual.get("path", []) if m["stage"] in UEFA_QUALIFYING]
                 self.assertEqual(entry.get("stage"), qualifying[0] if qualifying else None, (club, entry))
+
+    def test_league_entries_follow_country_rank_and_performance_spots(self):
+        world = World(self.data, random.Random(63))
+        res = world.begin_season(world.year)
+        lid = self.data.top_league["SWE"]
+        order = res["half"][lid]["order"]
+        state = world.rng.getstate()
+        winter = world.league_destinations(res, lid, provisional=True)
+        self.assertEqual(state, world.rng.getstate())
+        self.assertIn(winter[order[0]]["entry"]["stage"], UEFA_QUALIFYING)
+        self.assertFalse(any(row["move"] for row in winter.values()))
+        world.uefa_association_history = [{"SWE": 35}] * 5
+        projected = world.league_destinations(res, lid, provisional=True)
+        self.assertEqual(sum(x["entry"]["code"] == "UCL" for x in projected.values()), 4)
+        self.assertTrue(all(projected[c]["entry"]["route"] == "direct" for c in order[:4]))
+        res.update(tables=res["half"], division_places={}, uefa_access=world._next_uefa_access({"SWE": 22, "ENG": 21}))
+        res["cups"]["SWE", "cup"] = {"winner": order[-1]}
+        res["next_entries"] = world._continental_entries(res)
+        final = world.league_destinations(res, lid)
+        self.assertEqual(final[order[4]]["entry"]["basis"], "eps")
+        self.assertEqual(final[order[4]]["entry"]["code"], "UCL")
+        self.assertEqual(final[order[-1]]["entry"]["basis"], "cup")
+        self.assertEqual(final[order[-1]]["entry"]["code"], "UEL")
+        self.assertNotIn(order[-1], projected)
+
+    def test_relegation_playoffs_and_actual_division_changes(self):
+        for defender_wins in (True, False):
+            world = World(self.data, random.Random(34))
+            original = dict(world.club_league)
+            sizes = {lid: len(ids) for lid, ids in world.league_clubs.items()}
+            res = world.simulate_season(world.year)
+            def tie(a, b):
+                return (a if defender_wins else b), {}
+            with patch.object(world, "_ko2", side_effect=tie):
+                res["division_places"], res["moves"] = world._division_places(res["tables"], play=True)
+            for country, i in (("GER", 0), ("GER", 1), ("FRA", 0)):
+                upper, lower = self.data.pyramids[country][i:i+2]
+                mid = world.league_destinations(res, upper, provisional=True)
+                self.assertEqual(mid[res["half"][upper]["order"][-3]]["move"], "relegation_playoff")
+                final = world.league_destinations(res, upper)
+                order = res["tables"][upper]["order"]
+                self.assertEqual(final[order[-3]]["move"], "survived" if defender_wins else "relegated_playoff")
+                self.assertTrue(all(final[c]["move"] == "relegated" for c in order[-2:]))
+                self.assertEqual(sum(dest == lower for c, dest in res["moves"].items() if original[c] == upper),
+                                 2 if defender_wins else 3)
+            changed = world.advance(res)
+            self.assertEqual(sizes, {lid: len(ids) for lid, ids in world.league_clubs.items()})
+            for cid, move in res["division_places"].items():
+                if move.startswith(("relegated", "promoted")):
+                    self.assertEqual(changed[cid], move.split("_")[0])
+                    self.assertEqual(world.club_league[cid], res["moves"][cid])
+                else:
+                    self.assertEqual(world.club_league[cid], original[cid])
+
+    def test_league_shows_cup_and_relegation_together_and_skips_reserves(self):
+        world = World(self.data, random.Random(33))
+        res = world.simulate_season(world.year)
+        upper, lower = self.data.pyramids["ENG"][:2]
+        club = res["tables"][upper]["order"][-1]
+        res["cups"]["ENG", "cup"]["winner"] = club
+        res["cont"] = {}
+        res["next_entries"] = world._continental_entries(res)
+        comp = world.club_comps(res, club)[0]
+        self.assertNotIn("league routes", league_table_html(comp, self.data, club))
+        comp["destinations"] = world.league_destinations(res, upper)
+        labels = league_labels(comp["destinations"][club])
+        self.assertEqual([code for code, label in labels], ["UEL", "relegated"])
+        html = league_table_html(comp, self.data, club)
+        for code, label in labels:
+            self.assertIn(label, html)
+        mid = world.league_destinations(res, lower, provisional=True)
+        self.assertEqual(sum(x["move"] == "promotion_playoff" for x in mid.values()), 6)
+        third = self.data.pyramids["GER"][2]
+        order = res["tables"][third]["order"]
+        with patch.dict(self.data.clubs[order[0]], reserve=True):
+            places, _ = world._division_places(res["tables"])
+            self.assertNotIn(order[0], places)
+            self.assertEqual(places[next(c for c in order if not self.data.clubs[c]["reserve"])], "promoted")
+
+    def test_league_report_keeps_destinations_after_save(self):
+        career = Career(self.data, "Test Player", "ENG", "CM", seed=47)
+        career.player.age = 20
+        career.club_id = "eng-arsenal-fc"
+        record = career.play_season()
+        saved = json.loads(json.dumps(record))
+        table = saved["comps"][0]
+        self.assertEqual(record["comps"][0]["destinations"], table["destinations"])
+        club = saved["club"]
+        self.assertEqual(saved["next_entry"], table["destinations"][club]["entry"])
+        text = qualification_text(saved, self.data)
+        self.assertTrue(text)
+        html = season_html(career, self.data, saved)
+        self.assertEqual(html.count(text), 1)
+        self.assertLess(html.index(text), html.index(i18n.tr("report.nat_title", c=self.data.country_name("ENG", i18n.LANG))))
+        self.assertNotIn(text, season_winners_html(saved, self.data))
 
     def test_country_coefficients_use_points_per_distinct_club(self):
         world = World(self.data, random.Random(7))

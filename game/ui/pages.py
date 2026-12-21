@@ -16,7 +16,7 @@ from ..names import NAME_MAX_LENGTH, name_error
 from .. import stars as stars_mod
 from ..text import (money, trophy_name, stage, stars_text, event_text, short_trophy, intl_line, lang_name, club_result, nat_comp_name,
                     nat_result, group_line, award_name, season_award_names, score_text, chronicle_text, season_winner_names,
-                    FEATURED_WINNERS, qualification_text, award_breakdown_lines, ranking_rows)
+                    FEATURED_WINNERS, qualification_text, award_breakdown_lines, ranking_rows, league_labels)
 from ..paths import ROOT
 from . import theme
 from ..icons import qicon
@@ -428,17 +428,24 @@ def league_table_html(x, d, me):
     head = "".join(_td(v, "left" if i == 1 else "center", theme.MUTED, True) for i, v in
                    enumerate(["#", tr("col.club"), tr("tbl.p"), tr("tbl.w"), tr("tbl.d"), tr("tbl.l"), tr("tbl.goals"), "+/−", tr("tbl.pts")]))
     rows = [f"<tr>{head}</tr>"]
+    destinations = x.get("destinations") or {}
     for i, (cid, w, dr, l, gf, ga, pts) in enumerate(t, 1):
         mine = cid == me
         bg = MY_ROW_BG if mine else None
         col = theme.GOLD if mine else None
-        rows.append("<tr>" + _td(i, color=theme.GOLD if i == 1 else col, bold=mine, bg=bg) + _td(_club_name(d, cid), "left", col, mine, bg) +
+        name = _club_name(d, cid)
+        labels = league_labels(destinations.get(cid, {}))
+        for code, label in labels:
+            name += f"<br><span style='color:{theme.LEAGUE_COLORS[code]}; font-size:12px'>{escape(label)}</span>"
+        number = f"<span style='color:{theme.LEAGUE_COLORS[labels[0][0]]}'>▎</span>{i}" if labels else i
+        rows.append("<tr>" + _td(number, color=theme.GOLD if i == 1 else col, bold=mine, bg=bg) + _td(name, "left", col, mine, bg) +
                     _td(w + dr + l, color=col, bg=bg) + _td(w, color=col, bg=bg) + _td(dr, color=col, bg=bg) + _td(l, color=col, bg=bg) +
                     _td(f"{gf}:{ga}", color=col, bg=bg) + _td(f"{gf - ga:+d}", color=col, bg=bg) + _td(pts, color=col, bold=True, bg=bg) + "</tr>")
     r = x["result"]
     cap = tr("tbl.league_caption", r=r["rank"], n=r["n"], pts=r["pts"])
+    note = _caption(tr("tbl.provisional")) if destinations and x.get("provisional") else ""
     return (f"<div style='margin:10px 10px 2px 10px; font-weight:700;'>{escape(lang_name(x))}</div>"
-            f"<table width='100%' cellspacing='0' style='margin:0 8px;'>{''.join(rows)}</table>" + _caption(cap, theme.GOLD if r["rank"] == 1 else None))
+            + note + f"<table width='100%' cellspacing='0' style='margin:0 8px;'>{''.join(rows)}</table>" + _caption(cap, theme.GOLD if r["rank"] == 1 else None))
 
 def _stage_table_html(x, d, me):
     """Таблица общего этапа еврокубка (36 клубов) или группы: место, клуб, очки, разница. Зоны общего этапа: 1-8 - сразу в 1/8,
@@ -531,8 +538,6 @@ def season_winners_html(s, d, expanded=False):
     link = tr("report.fewer_winners" if expanded else "report.all_winners")
     toggle = (f"<div style='margin:4px 12px;'><a href='winners:{s['year']}' "
               f"style='color:{theme.ACCENT}'>{link}</a></div>") if remaining else ""
-    qualification = qualification_text(s, d)
-    entry = f"<div style='margin:4px 12px; color:{theme.GOLD}'>{escape(qualification)}</div>" if qualification else ""
     ranking = ""
     if expanded and s.get("winners", {}).get("ranking"):
         widths = ("8%", "44%", "14%", "19%", "15%")
@@ -543,7 +548,11 @@ def season_winners_html(s, d, expanded=False):
             table.append(_row([(cell, "left", None, False) for cell in cells], widths))
         ranking = f"<div style='margin:8px 12px'><b>{tr('report.fifa')}</b></div>" + _report_table(table)
     return title + (_report_table(preview, "2px 8px") if preview else "") + toggle + (
-        _report_table(remaining, "2px 8px") if expanded and remaining else "") + ranking + entry
+        _report_table(remaining, "2px 8px") if expanded and remaining else "") + ranking
+
+def club_qualification_html(s, d):
+    text = qualification_text(s, d)
+    return f"<div style='margin:4px 12px; color:{theme.GOLD}'>{escape(text)}</div>" if text else ""
 
 def set_season_report(view, render):
     expanded = set()
@@ -609,6 +618,7 @@ class ReportPage(QWidget):
         if s.get("rating"):
             extra.append(tr("report.rating", r=f"{s['rating']:.2f}"))
         h.append(f"<div style='margin:2px 12px; color:{theme.MUTED}'>{' · '.join(extra)}</div>")
+        h.append(club_qualification_html(s, d))
         # --- сборная
         if s.get("nat_comps"):
             intl = s["intl"] or {}

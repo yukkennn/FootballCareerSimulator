@@ -15,7 +15,7 @@ from . import theme
 from ..icons import qicon
 from .widgets import ClubCard, logo_label, flag_icon, flag_label, PitchWidget
 from .pages import (label, panel, scroll, SortTable, cell, details_html, league_table_html, season_winners_html,
-                    set_season_report, award_breakdown_html)
+                    set_season_report, award_breakdown_html, club_qualification_html)
 
 def kind_text(kind):
     return tr("kind." + kind)
@@ -273,6 +273,7 @@ class MidSeasonPage(QWidget):
             mid_row.addWidget(self.lineup_host); self._fill_lineup()
         lg = d.leagues[mid["lid"]]
         x = {"name_ru": f"{tr('mid.table')}: {lg['name']}", "name_en": f"{tr('mid.table')}: {lg['name']}", "table": mid["table"],
+             "destinations": mid.get("destinations"), "provisional": True,
              "result": {"rank": mid["rank"], "n": mid["n"], "pts": next(r[6] for r in mid["table"] if r[0] == cid)}}
         ev_html = squad_events_html(mid.get("squad_events") or [], c) if not mid["fired"] else ""
         view.setHtml(f"<body style='color:{theme.TEXT}; font-size:14px;'>{ev_html}{league_table_html(x, d, cid)}</body>")
@@ -948,6 +949,7 @@ def coach_season_html(c, d, r, expanded=False):
         h.append(f"<div style='margin:3px 12px; color:{theme.AWARD}'>★ {escape(award_name(a))}</div>")
     for e in r.get("events", []):
         h.append(f"<div style='margin:3px 12px; color:#e59b5a'>• {tr('event.' + e['t'])}</div>")
+    h.append(club_qualification_html(r, d))
     fin = r.get("fin")
     if fin:
         h.append(f"<div style='margin:8px 12px 2px 12px; color:{theme.MUTED}'>"

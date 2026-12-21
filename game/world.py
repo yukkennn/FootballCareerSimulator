@@ -41,7 +41,13 @@ def flip(sc):
 
 SENS = 0.024           # насколько разница в силе клубов (шкала 0..100) влияет на ожидаемые голы
 MIN_SCORE = -32.5      # нижняя граница силы клуба (OVR 35, как в recompute_stars.py): полупрофессиональные лиги слабее OVR 48
-UPDOWN = {"ENG": [3, 3, 4], "ESP": [3], "GER": [3, 3], "ITA": [3], "FRA": [3]}   # сколько клубов меняются между уровнями
+# Для каждой пары дивизионов: прямые повышения, участники плей-офф снизу,
+# играет ли третий с конца в верхней лиге в стыках за сохранение места.
+DIVISION_RULES = {
+    "ENG": [(2, 6, False), (2, 4, False), (3, 4, False)],
+    "ESP": [(2, 4, False)], "ITA": [(2, 6, False)],
+    "GER": [(2, 1, True), (2, 1, True)], "FRA": [(2, 3, True)],
+}
 # Дрейф силы между сезонами: сила клуба возвращается к его «базовой» (историческому уровню) на REVERT в год, чемпион получает
 # небольшой толчок CHAMP_BONUS; базовая сила очень медленно (BASE_TO_MEAN) тянется к среднему лиги - гранды остаются грандами.
 REVERT, CHAMP_BONUS, BASE_TO_MEAN = 0.2, 0.4, 0.01
@@ -270,6 +276,7 @@ class World:
         res["uefa_association_points"] = self._uefa_association_points(res)
         res["uefa_access"] = self._next_uefa_access(res["uefa_association_points"])
         res["next_entries"] = self._continental_entries(res)
+        res["division_places"], res["moves"] = self._division_places(res["tables"], play=True)
         self._boost, self._tactics = {}, {}
         return res
 
@@ -1214,6 +1221,82 @@ class World:
                             "table": (e.get("lp") if "lp_rank" in e["res"][cid] else None) or e["res"][cid].get("gtable")})  # общий этап или группа
         return out
 
+    # ---------- места в следующем сезоне ----------
+    def _promotion_playoff(self, country, pool):
+        """Определить претендента снизу. В Германии он сразу выходит в стыки."""
+        if country == "FRA":
+            challenger = self._ko1(pool[1], pool[2])[0]
+            return self._ko1(pool[0], challenger)[0]
+        if len(pool) == 1:
+            return pool[0]
+        if len(pool) == 6:
+            pool = pool[:2] + [self._ko1(pool[2], pool[5])[0], self._ko1(pool[3], pool[4])[0]]
+        finalists = [self._ko2(pool[-1-i], pool[i])[0] for i in range(2)]
+        if country == "ENG":
+            return self._ko1(*finalists, neutral=True)[0]
+        return self._ko2(*reversed(finalists))[0]
+
+    def _division_places(self, tables, *, play=False):
+        """Зоны и фактические переходы. Зимний прогноз не разыгрывает матчи."""
+        places, moves = {}, {}
+        for country, ladder in self.d.pyramids.items():
+            for i, (upper, lower) in enumerate(zip(ladder, ladder[1:])):
+                if upper not in tables or lower not in tables:
+                    continue
+                direct, count, survival = DIVISION_RULES[country][i]
+                # Фарм-клубы не могут подняться в высшую лигу и во вторую Бундеслигу.
+                eligible = [c for c in tables[lower]["order"]
+                            if not self.d.clubs[c]["reserve"] or (i > 0 and country != "GER")]
+                if len(eligible) < direct + count:
+                    continue
+                if country == "ITA" and play:
+                    pts = tables[lower]["pts"]
+                    if pts[eligible[2]] - pts[eligible[3]] > 14:
+                        direct, count = 3, 0
+                order = tables[upper]["order"]
+                down = direct + int(bool(count) and not survival)
+                for cid in order[-down:]:
+                    places[cid] = "relegated"
+                    moves[cid] = lower
+                for cid in eligible[:direct]:
+                    places[cid] = "promoted"
+                    moves[cid] = upper
+                if not count:
+                    continue
+                pool = eligible[direct:direct + count]
+                for cid in pool:
+                    places[cid] = "promotion_playoff"
+                if survival:
+                    defender = order[-down - 1]
+                    places[defender] = "relegation_playoff"
+                if not play:
+                    continue
+                challenger = self._promotion_playoff(country, pool)
+                for cid in pool:
+                    places[cid] = "missed_promotion"
+                if survival:
+                    if self._ko2(defender, challenger)[0] == defender:
+                        places[defender] = "survived"
+                        continue
+                    places[defender] = "relegated_playoff"
+                    moves[defender] = lower
+                places[challenger] = "promoted_playoff"
+                moves[challenger] = upper
+        return places, moves
+
+    def league_destinations(self, res, lid, *, provisional=False):
+        """Снимок для отчёта: у обладателя кубка одновременно возможен и вылет."""
+        if provisional:
+            tables = res["half"]
+            places, _ = self._division_places(tables)
+            # Неизвестны обладатели кубков, еврокубков и две лучшие страны сезона.
+            entries = self._continental_entries({"tables": tables, "cups": {}, "cont": {},
+                                                 "uefa_access": self._next_uefa_access({})})
+        else:
+            tables, entries, places = res["tables"], res["next_entries"], res["division_places"]
+        return {cid: {"entry": entries.get(cid), "move": places.get(cid)}
+                for cid in tables[lid]["order"] if cid in entries or cid in places}
+
     # ---------- конец сезона: переходы между дивизионами, дрейф силы ----------
     def advance(self, res):
         rng = self.rng
@@ -1236,31 +1319,12 @@ class World:
         self.uefa_history = (self.uefa_history + [points])[-5:]
         self.uefa_association_history = (self.uefa_association_history + [res["uefa_association_points"]])[-5:]
         changed = {}
-        for country, ladder in self.d.pyramids.items():
-            counts = UPDOWN.get(country, [3] * (len(ladder) - 1))
-            for i in range(len(ladder) - 1):
-                k = counts[i] if i < len(counts) else 3
-                up_l, lo_l = ladder[i], ladder[i + 1]
-                if up_l not in res["tables"] or lo_l not in res["tables"]:
-                    continue
-                up_tier = self.d.leagues[up_l]["tier"]
-                # фарм-клубы не поднимаются в высший дивизион (а в Германии и во второй)
-                def can_go_up(c):
-                    if not self.d.clubs[c]["reserve"]:
-                        return True
-                    return up_tier > 1 and not (country == "GER" and up_tier <= 2)
-                relegated = res["tables"][up_l]["order"][-k:]
-                cand = [c for c in res["tables"][lo_l]["order"] if can_go_up(c)]
-                if len(cand) < k:
-                    continue
-                promoted = cand[:k - 1]
-                pool = cand[k - 1:k + 3]
-                w = [math.exp(self.eff(c) / 20.0) for c in pool]
-                promoted.append(rng.choices(pool, weights=w)[0])
-                for c in relegated:
-                    self.league_clubs[up_l].remove(c); self.league_clubs[lo_l].append(c); self.club_league[c] = lo_l; changed[c] = "relegated"
-                for c in promoted:
-                    self.league_clubs[lo_l].remove(c); self.league_clubs[up_l].append(c); self.club_league[c] = up_l; changed[c] = "promoted"
+        for cid, dest in res["moves"].items():
+            src = self.club_league[cid]
+            self.league_clubs[src].remove(cid)
+            self.league_clubs[dest].append(cid)
+            self.club_league[cid] = dest
+            changed[cid] = "promoted" if self.d.leagues[dest]["tier"] < self.d.leagues[src]["tier"] else "relegated"
         self._hegemons()
         for lid, ids in self.league_clubs.items():
             if not ids:

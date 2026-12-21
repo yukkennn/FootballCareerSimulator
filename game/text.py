@@ -46,17 +46,19 @@ def season_winner_names(season, d):
         for code, cid in winners["cups"].items():
             yield code, names[code][i18n.LANG != "ru"], cid, False, country, None
 
+def qualification_basis(entry, d):
+    return tr("qualification." + entry["basis"], place=entry.get("place"),
+              holder=lang_name(d.comps[entry["holder"]]) if entry.get("holder") else "")
+
 def qualification_text(season, d):
     entry = season.get("next_entry")
     if not entry:
         return ""
-    basis = tr("qualification." + entry["basis"], place=entry.get("place"),
-               holder=lang_name(d.comps[entry["holder"]]) if entry.get("holder") else "")
     route = tr("qualification." + entry["route"])
     if entry.get("stage"):
         route = f"{route} ({stage(entry['stage'])})"
     return tr("qualification.next", competition=lang_name(d.comps[entry["code"]]),
-              basis=basis, route=route)
+              basis=qualification_basis(entry, d), route=route)
 
 def award_breakdown_lines(top):
     lines = []
@@ -155,6 +157,32 @@ def chronicle_text(e, d):
 def short_trophy(code):
     ru, en = _SHORT.get(code, (code, code))
     return ru if i18n.LANG == "ru" else en
+
+def league_labels(destination):
+    """Короткие подписи у клуба в таблице, общие для обеих версий игры."""
+    labels = []
+    entry = destination.get("entry")
+    if entry:
+        code, rnd = entry["code"], entry.get("stage")
+        label = short_trophy(code)
+        if entry["route"] == "direct":
+            label += " · " + tr("qualification.direct")
+        elif rnd in ("Q1", "Q2", "Q3"):
+            label += " · " + tr("tbl.qual_round", n=rnd[1])
+        elif rnd in ("QPO", "QPRE"):
+            label += " · " + tr("tbl.qual_playoff" if rnd == "QPO" else "tbl.qual_pre")
+        elif entry["route"] != "regional":
+            label += " · " + tr("qualification.qual")
+        if entry["basis"] == "eps":
+            label += " · " + tr("tbl.eps")
+        elif entry["basis"] == "cup":
+            label += " · " + tr("tbl.via_cup")
+        elif entry["basis"] == "holder":
+            label += " · " + tr("tbl.via_holder", cup=short_trophy(entry["holder"]))
+        labels.append((code, label))
+    if move := destination.get("move"):
+        labels.append((move, tr("tbl." + move)))
+    return labels
 
 def _plural(n, ru, en):
     if i18n.LANG == "ru":
