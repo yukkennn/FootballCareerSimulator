@@ -11,7 +11,7 @@ import csv
 from .paths import DATA
 from .player import clamp
 from .positions import GROUP
-from .stats import (season_rating, club_team_points, nat_points, ballon_points, award_evidence, award_participation,
+from .stats import (season_rating, club_team_points, nat_points, ballon_points, award_evidence,
                     club_award_results, competition_performance, national_award_result, national_finals_comp)
 from .world import sigmoid
 from .national import generation_boost
@@ -261,10 +261,9 @@ def simulate(pool, world, res, rng):
                     code, stage = finals["code"], finals["result"]["stage"]
                     if perf["games"]:
                         stages.append((code, stage))
-                    if award_participation(perf["games"], finals["team_games"]):
-                        result = national_award_result(code, finals["result"], world.d.comps[code])
-                        if result["points"]:
-                            results.append(result)
+                    result = national_award_result(finals, world.d.comps[code], perf, pos)
+                    if result:
+                        results.append(result)
         pts = ballon_points(pos, apps, goals, assists, cs, ls, ovr, club_pts + nat_points(stages))
         r = league["result"]
         lgames = max(1, league["team_games"])

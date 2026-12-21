@@ -4,7 +4,7 @@ from .player import Player, clamp
 from .positions import GROUP, XI_SLOTS
 from .world import World, sigmoid, poisson, binom, SENS
 from .stats import (produce, clean_sheets, season_rating, club_team_points, nat_points, ballon_points, BDO_APPEAL, W_ATT,
-                    award_evidence, award_participation, club_award_results, competition_performance, national_award_result,
+                    award_evidence, club_award_results, competition_performance, national_award_result,
                     national_finals_comp, rank_ballon, ballot_row)
 from . import stars as stars_mod
 
@@ -434,10 +434,9 @@ class Career:
                 st = finals["result"]["stage"]
                 if perf["games"]:
                     stages.append((e["code"], st))
-                    if award_participation(perf["games"], finals["team_games"]):
-                        result = national_award_result(e["code"], finals["result"], comp)
-                        if result["points"]:
-                            results.append(result)
+                    result = national_award_result(finals, comp, perf, p.pos)
+                    if result:
+                        results.append(result)
                     if st == "W":
                         add_trophy("national", e["code"], comp["name_en"], comp["name_ru"])
                 if e["kind"] == "final":

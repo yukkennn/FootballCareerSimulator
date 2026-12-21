@@ -85,6 +85,14 @@ def award_breakdown_lines(top):
             name = trophy_name(result)
             finish = stage(result["stage"]) if result["stage"] else tr("vote.league_place", n=result["rank"])
             points = result.get("vote_points", result["points"] * (0.75 if evidence else 1))
+            if "team_minutes" in result:
+                finish += ", " + tr("vote.minutes", **result)
+            if "wc_parts" in result:
+                details.append(tr("vote.wc_parts", **result["wc_parts"]))
+                stats = tr("vote.wc_attack", **result["wc_stats"])
+                if "shutouts" in result["wc_stats"]:
+                    stats += " · " + tr("vote.wc_defence", **result["wc_stats"])
+                details.append(stats)
             competitions.append(f"{name} ({finish}) +{points:.1f}")
         if competitions:
             details.append(" · ".join(competitions))

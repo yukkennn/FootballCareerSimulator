@@ -866,7 +866,7 @@ class World:
         update_ranking(self.fifa, a, b, sc, importance)
         return (a if win else b), sc
 
-    def _nat_rr(self, g, double=True, importance=25):
+    def _nat_rr(self, g, double=True, importance=25, results=None):
         """Круговой турнир сборных. -> список (сборная, очки, разница, забито, матчей) по местам."""
         rng = self.rng
         pts, gd, gf, gm = ({t: 0 for t in g} for _ in range(4))
@@ -876,6 +876,10 @@ class World:
                 for h, a in legs:
                     la, lb = self._nat_lam(h, a, h if double else None)
                     x, y = poisson(rng, la), poisson(rng, lb)
+                    if results is not None:
+                        for team, rival, score in ((h, a, [x, y]), (a, h, [y, x])):
+                            results[team].setdefault("group_matches", []).append(
+                                {"stage": "GS", "vs": rival, "score": {"g": score}})
                     update_ranking(self.fifa, h, a, {"g": (x, y)}, importance)
                     gd[h] += x - y; gd[a] += y - x; gf[h] += x; gf[a] += y; gm[h] += 1; gm[a] += 1
                     if x > y: pts[h] += 3
@@ -1061,7 +1065,8 @@ class World:
         firsts, seconds, thirds = [], [], []
         opps = {t: [] for t in field}
         for gi, g in enumerate(groups):
-            table = self._nat_rr(g, double=False, importance=importance)
+            table = self._nat_rr(g, double=False, importance=importance,
+                                 results=res if code in ("WC", "EURO", "CA") else None)
             names = [t[0] for t in table]
             for pos, (c, pts, gd, gf, gm) in enumerate(table, 1):
                 res[c].update(group=gi + 1, gpos=pos, gpts=pts, games=gm)

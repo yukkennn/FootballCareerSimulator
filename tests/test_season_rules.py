@@ -13,9 +13,10 @@ from game.career import Career
 from game.data import GameData
 from game.national import generation_boost, generation_chance, knockout_draw, update_ranking
 from game.euro_draw import draw_league_phase
-from game import coaches, squad
-from game.stats import (award_late_stage, award_match_rate, ballon_title_bonus, club_award_results, competition_performance,
-                        national_finals_comp, rank_ballon)
+from game import coaches, i18n, squad
+from game.stats import (award_late_stage, award_match_rate, ballon_result_points, ballon_title_bonus,
+                        club_award_results, competition_performance, national_award_result, national_finals_comp,
+                        rank_ballon, world_cup_points)
 from game.text import award_breakdown_lines
 from game.web.coach import best_coach_html
 from game.web.report import season_winners_html
@@ -183,6 +184,75 @@ class SeasonRules(unittest.TestCase):
         self.assertEqual(bonus(league=6, UCL=9, cup=9, USC=9), {"treble_plus": 4})
         self.assertEqual(bonus(league=2, UCL=12, cup=12), {})
         self.assertEqual(bonus(league=12, cup=12, tier=2), {})
+
+    def test_ballon_international_combinations_do_not_stack(self):
+        def bonus(code, clubs, minutes=720, stage="W"):
+            wins = [dict(code=k, stage="W", share=1, tier=1) for k in clubs]
+            return ballon_title_bonus(wins + [dict(code=code, stage=stage, share=minutes / 720)])
+
+        treble = ["league", "cup", "UCL"]
+        for code, name, pair, triple in (("WC", "wc", 5, 10), ("EURO", "euro", 3, 6), ("CA", "copa", 2, 5)):
+            self.assertEqual(bonus(code, ["UCL"]), {name + "_ucl": pair})
+            self.assertEqual(bonus(code, treble), {name + "_treble": triple})
+            self.assertEqual(bonus(code, ["UCL"], stage="F"), {})
+            self.assertEqual(bonus(code, ["UCL"], minutes=179), {})
+            self.assertEqual(bonus(code, ["league", "cup"]), {"domestic_double": 1})
+        self.assertEqual(bonus("WC", ["league", "UCL"]), {"wc_league_ucl": 7})
+        self.assertEqual(bonus("WC", treble + ["USC"], minutes=540), {"wc_treble": 10})
+        self.assertEqual(bonus("WC", treble + ["USC"], minutes=180), {"treble_plus": 6})
+        self.assertEqual(bonus("WC", ["UCL"], minutes=360), {"wc_ucl": 3.3})
+
+    def test_world_cup_minutes_and_individual_performance(self):
+        perf = dict(team_minutes=720, goals=0, assists=0, defensive_games=0, goals_against=0, shutouts=0)
+        for minutes, time in ((0, 0), (71, 0), (72, 1), (180, 2), (288, 4), (432, 6), (540, 7), (648, 8)):
+            parts = world_cup_points("ST", dict(perf, minutes=minutes), 8)
+            self.assertEqual(parts["time"], time)
+            self.assertEqual(parts["impact"], 0)
+            self.assertEqual(parts["title"], round(min(16, minutes / 720 * 32), 1))
+        full = dict(perf, minutes=720, defensive_games=8, shutouts=8)
+        self.assertEqual(world_cup_points("ST", dict(full, goals=7), 8), {"title": 16, "time": 8, "impact": 8})
+        self.assertEqual(world_cup_points("GK", full, 8)["impact"], 8)
+        self.assertLess(world_cup_points("GK", dict(full, shutouts=2, goals_against=9), 8)["impact"], 8)
+        self.assertGreater(world_cup_points("CM", dict(full, assists=3), 8)["impact"],
+                           world_cup_points("CM", full, 8)["impact"])
+
+    def test_world_cup_all_rounds_extra_time_and_breakdown(self):
+        world = World(self.data, random.Random(22))
+        res = {"year": 2029, "nat": {}}
+        world._national(res)
+        wc = res["nat"]["WC"]
+        winner = wc["winner"]
+        event = next(e for e in res["nat_season"][winner] if e["kind"] == "final" and e["code"] == "WC")
+        comp = national_finals_comp(event)
+        info = comp["result"]
+        self.assertEqual(len(info["group_matches"]), 3)
+        self.assertEqual(len(info["path"]), 5)
+        info["path"][-1]["score"]["et"] = True
+        minutes = 720 + 30 * sum(m["score"]["et"] for m in info["path"])
+        perf = competition_performance(random.Random(3), "GK", 88, 85, comp, 1, world.nat_ovr)
+        self.assertEqual((perf["minutes"], perf["team_minutes"]), (minutes, minutes))
+        self.assertEqual(perf["games"], 8)
+        self.assertEqual([m["stage"] for m in perf["matches"]], ["QF", "SF", "F"])
+        result = national_award_result(comp, self.data.comps["WC"], perf, "GK")
+        self.assertEqual(ballon_result_points(result), round(sum(result["wc_parts"].values()), 1))
+        unused = dict(perf, games=0, minutes=0)
+        self.assertIsNone(national_award_result(comp, self.data.comps["WC"], unused, "GK"))
+        sub = dict(perf, games=1, minutes=10, defensive_games=0, shutouts=0, goals_against=0, goals=0, assists=0)
+        self.assertLess(ballon_result_points(national_award_result(comp, self.data.comps["WC"], sub, "ST")), 1)
+        evidence = dict(perf, results=[result])
+        nominee = dict(name="Test", pos="GK", apps=40, ls=100, ovr=88, award_late=1, award_rate=1,
+                       award_evidence=evidence)
+        ranked = json.loads(json.dumps(rank_ballon([nominee], random.Random(1))))
+        self.assertEqual(ranked[0]["parts"]["titles"], ballon_result_points(result))
+        previous = i18n.LANG
+        try:
+            for lang in ("ru", "en"):
+                i18n.LANG = lang
+                detail = award_breakdown_lines(ranked)[0][1]
+                self.assertIn(i18n.tr("vote.wc_parts", **result["wc_parts"]), detail)
+                self.assertIn(i18n.tr("vote.minutes", **result), detail)
+        finally:
+            i18n.LANG = previous
 
     def test_award_breakdown_displays_the_first_five_places(self):
         top = [{"name": f"Nominee {place}", "pts": 10 - place, "parts": {"club": 10 - place}}

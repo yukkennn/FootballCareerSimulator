@@ -157,11 +157,21 @@ def award_match_rate(pos, games, goals, assists, clean, expected_clean=None):
     return (1 - weight) * attack + weight * defence
 
 
+def _international_minutes(rng, pos, share, duration):
+    if pos == "GK" or rng.random() < share * 0.65:
+        return duration
+    if rng.random() < share:
+        return rng.randint(60, duration - 1)
+    return rng.randint(5, 45)
+
+
 def competition_performance(rng, pos, ovr, team, comp, share, opponent_ovr, attrs=None, mult=1.0, style=None):
-    """Симулирует известные матчи плей-офф отдельно, затем добавляет остальной турнир."""
-    fixtures = [(match["stage"], match["vs"], score)
-                for match in comp["result"].get("path", [])
-                if match["stage"] in LATE_STAGE_WEIGHT and match.get("score")
+    """На ЧМ, ЧЕ и Копа Америка учитываем каждый матч, включая дополнительное время."""
+    detailed = comp["code"] in ("WC", "EURO", "CA")
+    result = comp["result"]
+    fixtures = [(match["stage"], match["vs"], score, 120 if detailed and match["score"].get("et") else 90)
+                for match in result.get("group_matches", []) + result.get("path", [])
+                if (detailed or match["stage"] in LATE_STAGE_WEIGHT) and match.get("score")
                 for score in (match["score"].get("legs") or [match["score"]["g"]])]
     opp = comp["opp"] or team
     games = binom(rng, max(0, comp["team_games"] - len(fixtures)), share)
@@ -169,10 +179,20 @@ def competition_performance(rng, pos, ovr, team, comp, share, opponent_ovr, attr
     defensive = pos in DEFENCE_SHARE
     clean, mu_clean = clean_sheets(rng, games, team, opp) if defensive else (0, 0.0)
     matches = []
-    for stage, rival, (scored, conceded) in fixtures:
+    played_minutes = team_minutes = defensive_games = goals_against = shutouts = 0
+    for stage, rival, (scored, conceded), duration in fixtures:
+        team_minutes += duration
         if rng.random() >= share:
             continue
-        minutes = rng.randint(60, 90) if rng.random() < 0.8 else rng.randint(15, 59)
+        if detailed:
+            minutes = _international_minutes(rng, pos, share, duration)
+            played_minutes += minutes
+            if minutes >= 60:
+                defensive_games += 1
+                goals_against += conceded
+                shutouts += int(conceded == 0)
+        else:
+            minutes = rng.randint(60, 90) if rng.random() < 0.8 else rng.randint(15, 59)
         opponent = opponent_ovr(rival)
         g, a, eg, ea = produce(rng, pos, ovr, team, opponent, 1, attrs, mult * minutes / 90, style)
         g = min(g, scored)
@@ -185,10 +205,15 @@ def competition_performance(rng, pos, ovr, team, comp, share, opponent_ovr, attr
         mu_g += eg
         mu_a += ea
         mu_clean += cs_rate(team, opponent) if defensive and minutes >= 60 else 0
-        matches.append({"code": comp["code"], "stage": stage, "vs": rival, "minutes": minutes,
-                        "goals": g, "assists": a, "cs": cs})
-    return {"games": games, "goals": goals, "assists": assists, "cs": clean, "matches": matches,
+        if stage in LATE_STAGE_WEIGHT:
+            matches.append({"code": comp["code"], "stage": stage, "vs": rival, "minutes": minutes,
+                            "goals": g, "assists": a, "cs": cs})
+    perf = {"games": games, "goals": goals, "assists": assists, "cs": clean, "matches": matches,
             "expected": (mu_g, mu_a, mu_clean)}
+    if detailed:
+        perf.update(minutes=played_minutes, team_minutes=team_minutes, defensive_games=defensive_games,
+                    goals_against=goals_against, shutouts=shutouts)
+    return perf
 
 
 def award_late_stage(pos, matches):
@@ -199,10 +224,40 @@ def award_late_stage(pos, matches):
                for match in matches if match["code"] in LATE_COMP_WEIGHT)
 
 
-def national_award_result(code, info, comp):
-    stage = info.get("stage")
-    return {"code": code, "name_en": comp["name_en"], "name_ru": comp["name_ru"], "stage": stage,
-            "points": NAT_PTS.get(code, {}).get(stage, 0.0)}
+def world_cup_points(pos, perf, team_games):
+    """Три части награды чемпиона мира. Эпизодический выход не даёт полных очков."""
+    share = perf["minutes"] / perf["team_minutes"]
+    title = round(16 * min(1, share / 0.5), 1)
+    scale = ((0.90, 8), (0.75, 7), (0.60, 6), (0.40, 4), (0.25, 2), (0.10, 1))
+    time = next((points for threshold, points in scale if share >= threshold), 0)
+    # Норма за весь турнир, чтобы один удачный выход на замену не давал максимум.
+    attack = min(1, (perf["goals"] + 0.7 * perf["assists"]) / max(2, 2.25 * BENCH[pos] * team_games))
+    defence = clamp((perf["defensive_games"] + perf["shutouts"] - 0.5 * perf["goals_against"])
+                    / (1.5 * team_games), 0, 1)
+    weight = W_ATT[pos] if pos != "GK" else 0
+    impact = round(8 * (weight * attack + (1 - weight) * defence), 1)
+    return {"title": title, "time": time, "impact": impact}
+
+
+def national_award_result(finals, comp, perf, pos):
+    code, stage = finals["code"], finals["result"].get("stage")
+    points = NAT_PTS.get(code, {}).get(stage, 0.0)
+    if not points or not perf["games"]:
+        return None
+    champion = code == "WC" and stage == "W"
+    if not champion and not award_participation(perf["games"], finals["team_games"]):
+        return None
+    result = {"code": code, "name_en": comp["name_en"], "name_ru": comp["name_ru"], "stage": stage,
+              "points": points}
+    if stage == "W" and perf.get("team_minutes"):
+        result.update(share=perf["minutes"] / perf["team_minutes"], minutes=perf["minutes"],
+                      team_minutes=perf["team_minutes"])
+        if champion:
+            result["wc_parts"] = world_cup_points(pos, perf, finals["team_games"])
+            result["wc_stats"] = {"games": perf["games"], "goals": perf["goals"], "assists": perf["assists"]}
+            if W_ATT[pos] < 1:
+                result["wc_stats"].update(shutouts=perf["shutouts"], goals_against=perf["goals_against"])
+    return result
 
 
 def national_finals_comp(event):
@@ -227,29 +282,42 @@ def award_evidence(pos, performances, results):
 
 
 # Отдельная шкала ЗМ. Общие CONT_PTS и NAT_PTS используются и в других наградах.
+# Фиксированные 25 за ЧМ остаются только для старых результатов без разбивки по минутам.
 BALLON_RESULTS = {"UCL": {"W": 22, "F": 6, "SF": 3, "QF": 2}, "WC": {"W": 25}}
 
 
 def ballon_result_points(result):
+    if "wc_parts" in result:
+        return round(sum(result["wc_parts"].values()), 1)
     return BALLON_RESULTS.get(result.get("code"), {}).get(result["stage"], 0.75 * result["points"])
 
 
 def ballon_title_bonus(results):
     """Один лучший бонус с учётом участия в каждом выигранном турнире."""
-    wins = {r["code"]: r["share"] for r in results
-            if r["stage"] == "W" and "share" in r and r["tier"] == 1}
+    wins = {r["code"]: min(1, r["share"] / 0.75) for r in results
+            if r["stage"] == "W" and r.get("share", 0) >= 0.25 and r.get("tier", 1) == 1}
     league = wins.get("league", 0)
     cup = wins.get("cup", 0)
     ucl = wins.get("UCL", 0)
     extra = max(wins.get(code, 0) for code in ("supercup", "league_cup", "USC"))
+    wc, euro, copa = (wins.get(code, 0) for code in ("WC", "EURO", "CA"))
+    treble = min(league, cup, ucl)
+    # При равенстве показываем связку со сборной (например, Копа Америка и требл).
     bonuses = {
-        "domestic_double": min(league, cup, 0.75),
-        "continental_double": 3 * min(league, ucl, 0.75),
-        "treble": 5 * min(league, cup, ucl, 0.75),
-        "treble_plus": 6 * min(league, cup, ucl, extra, 0.75),
+        "wc_ucl": 5 * min(wc, ucl),
+        "wc_league_ucl": 7 * min(wc, league, ucl),
+        "wc_treble": 10 * min(wc, treble),
+        "euro_ucl": 3 * min(euro, ucl),
+        "euro_treble": 6 * min(euro, treble),
+        "copa_ucl": 2 * min(copa, ucl),
+        "copa_treble": 5 * min(copa, treble),
+        "domestic_double": min(league, cup),
+        "continental_double": 3 * min(league, ucl),
+        "treble": 5 * treble,
+        "treble_plus": 6 * min(treble, extra),
     }
     key = max(bonuses, key=bonuses.get)
-    return {key: round(bonuses[key] / 0.75, 1)} if bonuses[key] else {}
+    return {key: round(bonuses[key], 1)} if bonuses[key] else {}
 
 
 def rank_ballon(candidates, rng):
