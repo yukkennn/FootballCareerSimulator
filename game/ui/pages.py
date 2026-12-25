@@ -16,7 +16,8 @@ from ..names import NAME_MAX_LENGTH, name_error
 from .. import stars as stars_mod
 from ..text import (money, trophy_name, stage, stars_text, event_text, short_trophy, intl_line, lang_name, club_result, nat_comp_name,
                     nat_result, group_line, award_name, season_award_names, score_text, chronicle_text, season_winner_names,
-                    FEATURED_WINNERS, qualification_text, award_breakdown_lines, ranking_rows, league_labels)
+                    FEATURED_WINNERS, qualification_text, award_breakdown_lines, ranking_rows, league_labels,
+                    action_text, country_ballots, voting_rules)
 from ..paths import ROOT
 from . import theme
 from ..icons import qicon
@@ -503,13 +504,48 @@ def details_html(c, d, s):
     return ("<table width='100%' cellspacing='0' cellpadding='0' style='margin-top:6px;'><tr>"
             f"<td width='55%' valign='top'>{''.join(lg)}</td><td width='45%' valign='top'>{''.join(cups)}</td></tr></table>")
 
-def award_breakdown_html(top):
+def award_breakdown_html(top, heading=True):
     lines = award_breakdown_lines(top)
     if not lines:
         return ""
-    title = f"<div style='margin-top:6px; font-weight:700'>{tr('vote.breakdown')}</div>"
+    title = f"<div style='margin-top:6px; font-weight:700'>{tr('vote.breakdown')}</div>" if heading else ""
     return title + "".join(f"<div><b>{escape(label)}</b><br><span style='color:{theme.MUTED}; font-size:12px'>"
                            f"{'<br>'.join(map(escape, detail.splitlines()))}</span></div>" for label, detail in lines)
+
+def _section_link(key, title, sections):
+    marker = "▾" if key in sections else "▸"
+    return (f"<div style='margin-top:5px;'><a style='color:{theme.ACCENT}' href='{key}'>"
+            f"{marker} {escape(title)}</a></div>")
+
+def voting_html(b, d, sections):
+    if not b.get("ballots"):
+        return award_breakdown_html(b["top"])
+    year = b["year"]
+    score, results, jury = f"score:{year}", f"results:{year}", f"jury:{year}"
+    h = [_section_link(score, tr("vote.breakdown"), sections)]
+    if score in sections:
+        h.append(_caption(escape(tr("vote.explain"))) + award_breakdown_html(b["top"], heading=False))
+    h.append(_section_link(results, tr("vote.results"), sections))
+    if results in sections:
+        h.append(_caption(escape(voting_rules(b))))
+        head = ["#", tr("bdo.col_player"), tr("vote.first"), tr("vote.second"), tr("vote.third"), tr("vote.points")]
+        rows = ["<tr>" + "".join(_td(x, "left" if i == 1 else "center", theme.MUTED) for i, x in enumerate(head)) + "</tr>"]
+        for i, player in enumerate(b["top"], 1):
+            col = theme.GOLD if player.get("me") else theme.TEXT
+            name = escape(player["name"]) + f"<br><span style='color:{theme.MUTED}; font-size:12px'>{escape(d.clubs[player['club']]['name'])}</span>"
+            cells = [i, name, *player["places"][:3], player["votes"]]
+            rows.append("<tr>" + "".join(_td(v, "left" if j == 1 else "center", col, j == 5) for j, v in enumerate(cells)) + "</tr>")
+        h.append(_report_table(rows))
+    h.append(_section_link(jury, tr("vote.countries"), sections))
+    if jury in sections:
+        for code, name, profile, choices in country_ballots(b, d):
+            key = f"juror:{year}-{code}"
+            h.append(_section_link(key, f"{name} · {profile} · {choices[0][0]['name']}", sections))
+            if key in sections:
+                for i, (player, points) in enumerate(choices, 1):
+                    h.append(f"<div style='margin-left:12px'>{i}. {escape(player['name'])} "
+                             f"<span style='color:{theme.GOLD}'>+{points}</span></div>")
+    return "".join(h)
 
 def season_winners_html(s, d, expanded=False):
     rows = list(season_winner_names(s, d))
@@ -559,10 +595,9 @@ def set_season_report(view, render):
     view.setHtml(render(expanded))
 
     def toggle(url):
-        if url.scheme() != "winners":
+        if url.scheme() not in ("winners", "score", "results", "jury", "juror"):
             return
-        year = int(url.path())
-        expanded.symmetric_difference_update({year})
+        expanded.symmetric_difference_update({url.toString()})
         scroll_bar = view.verticalScrollBar()
         position = scroll_bar.value()
         view.setHtml(render(expanded))
@@ -590,7 +625,7 @@ class ReportPage(QWidget):
         root.addLayout(row)
 
     @staticmethod
-    def season_html(c, d, s, expanded=False):
+    def season_html(c, d, s, expanded=False, sections=()):
         gk = c.pos == "GK"
         h = []
         lg = f"{s['league_name']} ({d.country_name(s['league_country'], i18n.LANG)})"
@@ -618,6 +653,9 @@ class ReportPage(QWidget):
         if s.get("rating"):
             extra.append(tr("report.rating", r=f"{s['rating']:.2f}"))
         h.append(f"<div style='margin:2px 12px; color:{theme.MUTED}'>{' · '.join(extra)}</div>")
+        if stats := s.get("actions"):
+            h.append(f"<div style='margin:4px 12px'><b>{tr('actions.title')}</b><br>"
+                     f"{tr('actions.games', **stats)}<br>{escape(action_text(c.pos, stats))}</div>")
         h.append(club_qualification_html(s, d))
         # --- сборная
         if s.get("nat_comps"):
@@ -652,7 +690,7 @@ class ReportPage(QWidget):
         for a in season_award_names(s):
             h.append(f"<div style='margin:3px 12px; color:{theme.AWARD}'>★ {escape(a)}</div>")
         if s.get("ballon"):
-            h.append(ReportPage.ballon_html(s["ballon"], d))
+            h.append(ReportPage.ballon_html(s["ballon"], d, sections))
         h.append(season_winners_html(s, d, expanded))
         for e in s["events"]:
             h.append(f"<div style='margin:3px 12px; color:#e59b5a'>• {event_text(e)}</div>")
@@ -665,7 +703,7 @@ class ReportPage(QWidget):
         return "".join(h)
 
     @staticmethod
-    def ballon_html(b, d):
+    def ballon_html(b, d, sections=()):
         """Плашка Золотого мяча: победитель и тройка; ваше место; кто впереди, если вы во второй или третий."""
         coach = b.get("coach")                     # карьера тренера: «me» - игрок вашего клуба
         def who(x):
@@ -674,6 +712,8 @@ class ReportPage(QWidget):
                                                       (" font-weight:700;" if bold else "") + f"'>{v}</td>")
         head = "".join(sm(x, "left" if i < 3 else "center", theme.MUTED) for i, x in
                        enumerate(["#", tr("bdo.col_player"), tr("bdo.col_pos"), tr("col.go"), tr("col.a")]))
+        if b.get("ballots"):
+            head += sm(tr("vote.points"), "center", theme.MUTED)
         rows = [f"<tr>{head}</tr>"]
         for i, x in enumerate(b["top"], 1):
             me = x.get("me")
@@ -685,7 +725,8 @@ class ReportPage(QWidget):
             name = (f"<b>{escape(who(x))}</b>" if i <= 3 or me else escape(who(x))) + \
                    f"<br><span style='color:{theme.MUTED}; font-size:12px'>{club}{country}</span>"
             rows.append("<tr>" + sm(i, "left", col, i <= 3) + sm(name, "left", col) + sm(f"<b>{x['pos']}</b><br><span style='color:{theme.MUTED}; font-size:12px'>"
-                        f"{escape(tr('pos.' + x['pos']))}</span>", "left", col) + sm(x["goals"], "center", col) + sm(x["assists"], "center", col) + "</tr>")
+                        f"{escape(tr('pos.' + x['pos']))}</span>", "left", col) + sm(x["goals"], "center", col) + sm(x["assists"], "center", col)
+                        + (sm(x["votes"], "center", theme.GOLD, True) if b.get("ballots") else "") + "</tr>")
         rows = ["<table width='100%' cellspacing='0' style='margin:2px 0 6px 0;'>" + "".join(rows) + "</table>"]
         r = b.get("rank")
         if coach:
@@ -704,14 +745,14 @@ class ReportPage(QWidget):
         return (f"<table width='100%' cellspacing='0' cellpadding='10' style='margin:8px 4px 8px 12px;' bgcolor='#2a2516' border='1' "
                 f"bordercolor='#6b5a24'><tr><td><div style='color:{theme.GOLD}; font-weight:700; margin-bottom:4px'>"
                 f"{tr('bdo.title', y=b['year'])}</div>" + "".join(rows) + foot
-                + award_breakdown_html(b["top"]) + "</td></tr></table>")
+                + voting_html(b, d, sections) + "</td></tr></table>")
 
     def _html(self, c, d, recs, reason, expanded):
         G, A, Ast, CS = 0, 0, 0, 0
         h = [f"<body style='color:{theme.TEXT}; font-size:14px;'>"]
         for s in recs:
             G += s["games"]; A += s["goals"]; Ast += s["assists"]; CS += s["cs"]
-            h.append(self.season_html(c, d, s, s["year"] in expanded))
+            h.append(self.season_html(c, d, s, f"winners:{s['year']}" in expanded, expanded))
         if len(recs) > 1:
             tot = tr("report.stats_gk", g=G, c=CS) if c.pos == "GK" else tr("report.stats", g=G, a=A, s=Ast)
             h.append(f"<div style='margin-top:18px; padding:10px 12px; background:{theme.PANEL2}; border-radius:8px;'><b>{tr('report.total')}:</b> {tot}</div>")

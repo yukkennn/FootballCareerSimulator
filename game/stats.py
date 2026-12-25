@@ -9,6 +9,7 @@ from statistics import median
 from .player import clamp
 from .positions import GOAL_RATE, ASSIST_RATE, RATE_SENS
 from .world import binom, poisson
+from .performance import SIDE, WEIGHTS, action_index
 
 def rates(pos, ovr, team, opp, attrs=None):
     """Ожидаемые голы и передачи за матч. team - OVR своей команды, opp - средний OVR соперников."""
@@ -320,8 +321,8 @@ def ballon_title_bonus(results):
     return {key: round(bonuses[key], 1)} if bonuses[key] else {}
 
 
-def rank_ballon(candidates, rng):
-    """Общее голосование для управляемого игрока и соперников в обеих карьерах."""
+def rank_ballon(candidates):
+    """Оценка сезона до голосования. Один расчёт для звёзд мира и героя."""
     rates = defaultdict(list)
     for player in candidates:
         if player["apps"] >= 15:
@@ -331,10 +332,15 @@ def rank_ballon(candidates, rng):
         cohort = rates[player["pos"]]
         centre = max(0.75, (median(cohort) * len(cohort) + 5) / (len(cohort) + 5)) if cohort else 1.0
         relative = player["award_rate"] / centre
+        evidence = player["award_evidence"]
+        if actions := evidence.get("actions"):
+            role = SIDE.get(player["pos"], player["pos"])
+            share = WEIGHTS[role][0]
+            technique = action_index(player["pos"], evidence, actions)
+            relative = share * relative + (1 - share) * technique
         weight = BALLON_PERFORMANCE_WEIGHT.get(player["pos"], 1.0)
         workload = min(1.08, math.sqrt(player["apps"] / 42))
         league = 0.4 + 0.6 * player["ls"] / 100
-        evidence = player["award_evidence"]
         results = [dict(r, vote_points=ballon_result_points(r)) for r in evidence["results"]]
         parts = {
             "performance": round(38 * math.log1p(clamp(relative, 0, 5)) * workload * league * weight, 1),
@@ -346,19 +352,5 @@ def rank_ballon(candidates, rng):
         }
         ranked.append(dict(player, pts=round(sum(parts.values()), 1), parts=parts,
                            award_evidence=dict(evidence, results=results)))
-    if not ranked:
-        return ranked
-    leader = max(player["pts"] for player in ranked)
-    for player in ranked:
-        difference = round(leader - player["pts"], 1)
-        variation = round(rng.uniform(0, 1), 1) if difference <= 1 else 0.0
-        player["parts"]["vote"] = variation
-        player["pts"] = round(player["pts"] + variation, 1)
-    ranked.sort(key=lambda player: (-player["pts"], player["parts"]["vote"]))
+    ranked.sort(key=lambda player: (-player["pts"], -player["parts"]["performance"], player.get("id", "")))
     return ranked
-
-
-def ballot_row(player):
-    return {key: player[key] for key in ("name", "nat", "club", "pos", "goals", "assists", "pts", "parts", "award_evidence")} | {
-        "me": bool(player.get("me"))
-    }

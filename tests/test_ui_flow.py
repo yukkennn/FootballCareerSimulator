@@ -53,6 +53,16 @@ def run(lang="ru", shots=False):
         assert isinstance(w.page, pages.ReportPage)
         view = w.page.findChild(pages.QTextBrowser)
         assert pages.tr("report.winners") in view.toPlainText()
+        if n == 5:
+            b = w.career.seasons[-1]["ballon"]
+            assert pages.tr("vote.results") in view.toPlainText()
+            for key in ("results", "score", "jury"):
+                view.anchorClicked.emit(pages.QUrl(f"{key}:{b['year']}"))
+            assert pages.tr("vote.explain") in view.toPlainText()
+            assert b["top"][-1]["name"] in view.toPlainText()
+            code = next(iter(b["jury"]))
+            view.anchorClicked.emit(pages.QUrl(f"juror:{b['year']}-{code}"))
+            assert "10. " + b["top"][b["ballots"][code][-1] - 1]["name"] in view.toPlainText()
         if n == 1:
             year = w.career.seasons[-1]["year"]
             collapsed = view.toPlainText()

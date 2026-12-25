@@ -202,6 +202,19 @@ details.sub[open] summary { border-bottom: 1px solid var(--line); }
 .ballon { background: #2a2516; border: 1px solid #6b5a24; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
 .ballon .tbl td, .ballon .tbl th { border-color: #4a3f1f; }
 .ballon .tbl th:first-child, .ballon .tbl td:first-child { padding-left: 4px; }
+.ballon .bdo :is(th,td) { padding-inline: 4px; }
+.ballon .bdo td:nth-child(2), .ballon .lines, .ballots { overflow-wrap: anywhere; }
+.ballon .poll td { vertical-align: middle; }
+.ballots details { border-top: 1px solid #4a3f1f; }
+.ballots .jury-pick { display: block; padding-left: 17px; color: var(--gold); font-size: 13px; }
+.ballots ol { padding-left: 40px; margin: 0 12px 10px 0; font-size: 13px; }
+.ballots li { padding: 2px 0; }
+.ballots li b { float: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 480px) {
+  .ballon .bdo :is(th,td) { padding-inline: 2px; font-size: 12px; }
+  .ballon .bdo td:nth-child(2) { font-size: 13px; }
+  .ballon .bdo .small { font-size: 12px; }
+}
 
 /* --- тренерская карьера */
 .meter { position: relative; height: 22px; border-radius: 6px; background: var(--panel2); border: 1px solid var(--line2); overflow: hidden; }

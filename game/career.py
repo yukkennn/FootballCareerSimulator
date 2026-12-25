@@ -5,7 +5,9 @@ from .positions import GROUP, XI_SLOTS
 from .world import World, sigmoid, poisson, binom, SENS
 from .stats import (produce, clean_sheets, season_rating, club_team_points, nat_points, ballon_points, BDO_APPEAL, W_ATT,
                     award_evidence, club_award_results, competition_performance, national_award_result,
-                    national_finals_comp, rank_ballon, ballot_row)
+                    national_finals_comp)
+from .ballon import season_vote
+from .performance import season_actions
 from . import stars as stars_mod
 
 START_YEAR = 2026
@@ -34,6 +36,7 @@ class Career:
         """freq - через сколько сезонов показывать предложения клубов (в новых карьерах всегда 1: после каждого сезона)."""
         self.d = data
         self.seed = seed if seed is not None else random.randrange(1 << 30)
+        self.jury = {}
         self.rng = random.Random(self.seed)
         self.id = uuid.uuid4().hex[:10]
         self.name, self.nat, self.pos, self.freq, self.lang = name, nat, pos, freq, lang
@@ -484,16 +487,16 @@ class Career:
         eligible = rec["games"] >= 0.4 * max(1, tg_total)
         club_pts = club_team_points(team_comps, ls, league["tier"]) if rec["games"] >= 0.35 * max(1, tg_total) else 0.0
         pts = ballon_points(p.pos, rec["games"], rec["goals"], rec["assists"], rec["cs"], ls, ovr, club_pts + nat_points(stages))
-        rec["bdo_pts"] = pts
         results = club_award_results(team_comps, club_performances, ls, league["tier"]) + national_results
         evidence = award_evidence(p.pos, club_performances + national_performances, results)
-        me = {"me": True, "name": p.name, "nat": self.nat, "club": rec["club"], "pos": p.pos, "goals": rec["goals"],
+        me = {"id": "hero", "me": True, "name": p.name, "nat": self.nat, "club": rec["club"], "pos": p.pos, "goals": rec["goals"],
+              "rating": rating, "attrs": p.attrs(), "country": league["country"], "opponent": lg_team["opp"],
+              "conceded": r["ga"] / lgames,
               "assists": rec["assists"], "cs": rec["cs"], "apps": rec["games"], "ls": ls, "ovr": ovr, **evidence}
-        ranked = rank_ballon([*star_out, me] if eligible else star_out, rng)
-        rank = next((i + 1 for i, s in enumerate(ranked) if s.get("me")), None)
-        rec["ballon"] = {"year": rec["year"] + 1, "rank": rank if rank and rank <= 30 else None,
-                         "top": [ballot_row(s) for s in ranked[:10]],
-                         "ahead": [ballot_row(s) for s in ranked[:rank - 1]] if rank and rank <= 3 else []}
+        rec["actions"] = me["award_evidence"]["actions"] = season_actions(me, self.seed, rec["year"])
+        rec["ballon"] = season_vote(self, res, star_out, hero=me if eligible else None)
+        rank = rec["ballon"]["rank"]
+        rec["bdo_pts"] = rec["ballon"]["top"][rank - 1]["votes"] if rank else 0
         if rank == 1: award("ballon_dor")
         elif rank == 2: award("ballon_silver")
         elif rank == 3: award("ballon_bronze")
@@ -741,7 +744,7 @@ class Career:
                 "academy_ids": self.academy_ids, "offers": self.offers, "offer_reason": self.offer_reason,
                 "seasons_in_period": self.seasons_in_period, "seasons_at_club": self.seasons_at_club, "last_share": self.last_share,
                 "serious_inj": self.serious_inj, "retire_reason": self.retire_reason, "can_stay": self.can_stay, "created": self.created,
-                "coach": self.coach, "coach_pending": self._coach_pending, "mode": self.mode, "captain": self.captain, "captain_seasons": self.captain_seasons, "chron_pending": self._chron_pending,
+                "coach": self.coach, "coach_pending": self._coach_pending, "mode": self.mode, "jury": self.jury, "captain": self.captain, "captain_seasons": self.captain_seasons, "chron_pending": self._chron_pending,
                 "rng": [st[0], list(st[1]), st[2]]}
 
     @classmethod
@@ -753,6 +756,7 @@ class Career:
                   "last_share", "serious_inj", "retire_reason", "can_stay", "created"):
             setattr(c, k, data[k])
         c.coach = data.get("coach")
+        c.jury = data.get("jury", {})
         c.mode = data.get("mode", "player")
         c._coach_pending = data.get("coach_pending")
         c.captain, c.captain_seasons = data.get("captain", False), data.get("captain_seasons", 0)

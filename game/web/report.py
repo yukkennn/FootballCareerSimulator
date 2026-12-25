@@ -4,7 +4,8 @@ from .. import i18n
 from ..i18n import tr
 from ..text import (trophy_name, stage, event_text, intl_line, lang_name, club_result, nat_comp_name, nat_result, group_line,
                     season_award_names, score_text, chronicle_text, season_winner_names, FEATURED_WINNERS, qualification_text,
-                    award_breakdown_lines, ranking_rows, league_labels, qualification_basis)
+                    award_breakdown_lines, ranking_rows, league_labels, qualification_basis,
+                    action_text, country_ballots, voting_rules)
 from ..ui import theme
 from .parts import esc, flag, logo
 
@@ -106,7 +107,26 @@ def award_breakdown_html(top):
         return ""
     items = "".join(f'<div><b>{esc(label)}</b><div class="muted small">{"<br>".join(map(esc, detail.splitlines()))}</div></div>'
                     for label, detail in lines)
-    return f'<details class="sub"><summary>{esc(tr("vote.breakdown"))}</summary><div class="pad lines">{items}</div></details>'
+    note = f'<div class="muted small">{esc(tr("vote.explain"))}</div>' if "votes" in top[0] else ""
+    return f'<details class="sub"><summary>{esc(tr("vote.breakdown"))}</summary><div class="pad lines">{note}{items}</div></details>'
+
+def voting_html(b, d):
+    if not b.get("ballots"):
+        return ""
+    head = ["#", tr("bdo.col_player"), tr("vote.first"), tr("vote.second"), tr("vote.third"), tr("vote.points")]
+    rows = []
+    for rank, player in enumerate(b["top"], 1):
+        name = f'{esc(player["name"])}<div class="muted small">{esc(d.clubs[player["club"]]["name"])}</div>'
+        rows.append(_tr([rank, name, *player["places"][:3], f'<b>{player["votes"]}</b>'], "me" if player.get("me") else ""))
+    results = (f'<details class="sub"><summary>{esc(tr("vote.results"))}</summary>'
+               f'<div class="cap">{esc(voting_rules(b))}</div>{_table(head, rows, "bdo poll")}</details>')
+    countries = []
+    for code, name, profile, choices in country_ballots(b, d):
+        ordered = "".join(f'<li>{esc(p["name"])} <b class="gold">+{points}</b></li>' for p, points in choices)
+        countries.append(f'<details><summary>{flag(code, d)}{esc(name)} <span class="muted small">· {esc(profile)}</span>'
+                         f'<span class="jury-pick">{esc(choices[0][0]["name"])}</span></summary><ol>{ordered}</ol></details>')
+    return results + (f'<details class="sub"><summary>{esc(tr("vote.countries"))}</summary>'
+                      f'<div class="ballots">{"".join(countries)}</div></details>')
 
 def ballon_html(b, d):
     rows = []
@@ -119,7 +139,10 @@ def ballon_html(b, d):
         country = esc(d.country_name(x["nat"], i18n.LANG))
         club = _club(d, x["club"]) + " · " if x["club"] in d.clubs else ""
         name = f'{flag(x.get("nat"), d)}<b>{esc(who)}</b><br><span class="muted small">{club}{country}</span>'
-        rows.append(_tr([i, name, f'<b>{esc(x["pos"])}</b>', x["goals"], x["assists"]], "me" if me else ""))
+        cells = [i, name, f'<b>{esc(x["pos"])}</b>', x["goals"], x["assists"]]
+        if b.get("ballots"):
+            cells.append(f'<b class="gold">{x["votes"]}</b>')
+        rows.append(_tr(cells, "me" if me else ""))
     r = b.get("rank")
     if coach:
         mine = b.get("mine") or []
@@ -135,8 +158,11 @@ def ballon_html(b, d):
     else:
         foot = f'<div class="muted">{esc(tr("bdo.not_nominated"))}</div>'
     head = ["#", tr("bdo.col_player"), tr("bdo.col_pos"), tr("col.go"), tr("col.a")]
+    if b.get("ballots"):
+        head.append(tr("vote.points"))
     breakdown = award_breakdown_html(b["top"])
-    return f'<div class="ballon"><div class="gold b">{esc(tr("bdo.title", y=b["year"]))}</div>{_table(head, rows, "bdo")}{foot}{breakdown}</div>'
+    return (f'<div class="ballon"><div class="gold b">{esc(tr("bdo.title", y=b["year"]))}</div>'
+            f'{_table(head, rows, "bdo")}{foot}{breakdown}{voting_html(b, d)}</div>')
 
 def season_winners_html(s, d):
     rows = list(season_winner_names(s, d))
@@ -193,8 +219,12 @@ def season_html(c, d, s, open_details=False):
     if s.get("rating"):
         extra.append(tr("report.rating", r=f"{s['rating']:.2f}"))
     h.append('<div class="s-cols"><div class="s-l">')          # широкий экран: клуб и сборная слева, трофеи и события справа
+    actions = ""
+    if stats := s.get("actions"):
+        actions = (f'<details class="sub"><summary>{esc(tr("actions.title"))}</summary>'
+                   f'<div class="pad small">{esc(tr("actions.games", **stats))}<br>{esc(action_text(c.pos, stats))}</div></details>')
     h.append(f'<div class="blk">{_table(head, rows, "comps")}<div class="muted small pad">{esc(" · ".join(extra))}</div>'
-             f'{club_qualification_html(s, d)}</div>')
+             f'{actions}{club_qualification_html(s, d)}</div>')
     # --- сборная
     if s.get("nat_comps"):
         intl = s["intl"] or {}

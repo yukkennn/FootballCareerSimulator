@@ -270,7 +270,8 @@ def simulate(pool, world, res, rng):
         rating = season_rating(pos, apps, goals, assists, cs, ovr, league["opp"], r["rank"], r["n"], r["ga"] / lgames, league_ga_pg(res, lid))
         out.append({"id": s["id"], "name": s["name"], "nat": s["nat"], "pos": pos, "age": s["age"], "ovr": round(ovr), "club": cid,
                     "league": lid, "apps": apps, "goals": goals, "assists": assists, "cs": cs, "lg": lg, "lg_team_games": lgames,
-                    "rating": rating, "pts": pts, "ls": ls, **award_evidence(pos, performances, results)})
+                    "rating": rating, "pts": pts, "ls": ls, "country": lcountry, "opponent": league["opp"],
+                    "conceded": r["ga"] / lgames, **award_evidence(pos, performances, results)})
     return out
 
 def _age_one(s, rng):

@@ -15,6 +15,7 @@ from . import stars as stars_mod
 from .transfers import annual_budget, club_growth, TransferWindow, GROWTH_MAX
 from . import squad as squad_mod
 from . import coaches as coaches_mod
+from .ballon import season_vote
 
 COACH_RETIRE_AGE = 70
 COACH_START_MIN, COACH_START_MAX, COACH_START_DEFAULT = 25, 65, 35   # возраст старта карьеры сразу тренером
@@ -59,14 +60,6 @@ def team_mult(tactic, rating, formation, tired=False):
     t = tactic_mult(tactic, rating, tired)
     f = squad_mod.FORMATIONS.get(formation, squad_mod.FORMATIONS[squad_mod.DEFAULT_FORMATION])[1]
     return round(t[0] * f[0], 3), round(t[1] * f[1], 3)
-
-def ballon_vote(star_out, rng, year, cid):
-    """Золотой мяч сезона в карьере тренера: голосование среди звёзд мира (как у игрока, но без самого игрока).
-    -> {year, top: первая десятка, mine: игроки вашего клуба в топ-30 [(место, игрок)], coach: True}."""
-    from .stats import rank_ballon, ballot_row
-    ranked = [ballot_row(dict(s, me=s["club"] == cid)) for s in rank_ballon(star_out, rng)[:30]]
-    return {"year": year + 1, "coach": True, "rank": None, "top": ranked[:10],
-            "mine": [[i, s] for i, s in enumerate(ranked, 1) if s["me"]]}
 
 def place_points(rank, target, n):
     """Очки раздражения за место в таблице: ниже задачи - плюс (большой провал непропорционально хуже), выше - минус."""
@@ -362,7 +355,7 @@ class CoachCareer:
         me_pts = sum(me_parts.values()) if me_parts else -99.0
         top, my_rank = coaches_mod.season(c, res, pend.get("rival_exp") or {}, me_pts, me_parts)
         rec["best_coach"] = {"top": top, "rank": None if fired_mid else my_rank}
-        rec["ballon"] = ballon_vote(star_out, rng, year, cid)
+        rec["ballon"] = season_vote(c, res, star_out, coach_club=cid)
         changed = w.advance(res)
         ev = changed.get(cid)
         if ev:

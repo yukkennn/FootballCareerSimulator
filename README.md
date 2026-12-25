@@ -117,7 +117,9 @@ In a coaching career you can change tactics and rotation in either transfer wind
 
 ## Awards
 
-**Ballon d'Or.** The game ranks its pool of world stars and the eligible career player each season and names the top 30. It assesses performance by position, including goals, assists and clean sheets relative to the opposition. It also counts individual contributions in quarter-finals, semi-finals and finals, club and national-team results, and player rating. A player must appear in at least a quarter of their team's matches in a competition to earn credit for its result. A trophyless player can still win on individual performance. The voting adjustment can change the winner only when a challenger starts within one point of the leader. Expand the points breakdown to compare the first five players.
+**Ballon d'Or.** The top 30 season scores qualify for the ballot. Goals, assists and clean sheets are combined with position-specific actions, club rating, workload, league strength, decisive matches and team results. Extra statistics such as saves, tackles and chances created are simulated for the season. The player report shows these stats even outside the shortlist.
+
+One journalist from each of the top 100 nations in the game's FIFA ranking picks ten nominees. Each ballot awards 15, 12, 10, 8, 7, 5, 4, 3, 2 and 1 points. Only the jury points decide the winner. Ties go to the player with more first-place votes, then more second-place votes and so on. A complete tie uses nomination order. The seven voting profiles emphasise different parts of the season. Members retain their preferences while on the panel. Expand the results to see all 30 nominees and the country list to inspect individual ballots. Completed seasons retain their original results.
 
 **World Coach of the Year.** In a coaching career, club managers earn points for competition results, league finish relative to expectations, and coaching skill. Coaches of continental club champions enter the ballot, as do the national coaches who win the World Cup or a continental championship. The top five have individual score breakdowns. National coaches take part in the award while the playable coaching career follows a club.
 
@@ -317,7 +319,29 @@ macOS / Linux: `./run.sh`.
 
 ## Награды
 
-**Золотой мяч.** Каждый сезон игра составляет рейтинг мировых звёзд. Ваш футболист тоже участвует, если выполнил условия по возрасту и игровому времени. Первые 30 становятся номинантами. Игра оценивает выступление с учётом позиции, в том числе голы, передачи и сухие матчи с поправкой на силу соперников. В зачёте личной игры за сезон вратари получают 60% рассчитанных очков, центральные защитники — 65%, крайние защитники и опорные полузащитники — 70%, центральные полузащитники — 80%, крайние и атакующие полузащитники — 95%, нападающие и вингеры — 100%. Отдельно учитываются личный вклад в четвертьфиналах, полуфиналах и финалах, результаты клуба и сборной и рейтинг игрока. Для зачёта результата команды нужно сыграть хотя бы в четверти её матчей на турнире. Для победителей чемпионата мира действует отдельная шкала. Выдающийся личный сезон может принести награду и без трофея. Поправка голосования может изменить победителя только при исходном отставании претендента от лидера не более чем на одно очко. В сводке можно раскрыть разбивку очков первой пятёрки.
+**Золотой мяч.** В обеих карьерах оценка сезона определяет 30 номинантов. Ваш футболист участвует, если выполнил условия по возрасту и игровому времени. В оценку входят личная игра, вклад в решающих матчах, результаты клуба и сборной, связки трофеев и рейтинг игрока. Для зачёта результата команды нужно сыграть хотя бы в четверти её матчей на турнире. Для победителей чемпионата мира действует отдельная шкала.
+
+**Игра на позиции.** Голы, передачи и сухие матчи сравниваются с показателями других игроков того же амплуа. Дополнительные действия моделируются за весь зачётный период по позиции, уровню соперников, характеристикам и форме игрока. Они включают матчи клуба и финальные турниры сборных. Учитывается и средняя оценка за клуб. В отчёте игрока свои показатели доступны даже за пределами топ-30.
+
+| Позиция | Доля дополнительных показателей до пересчёта в баллы | Что особенно важно |
+|---|---:|---|
+| ST / CF | 20% / 27% | Удары в створ, реализация, создание моментов |
+| LW / RW | 28% | Обводки, создание моментов, удары в створ |
+| CAM | 40% | Создание моментов, точность передач, обводки |
+| LM / RM | 46% | Создание моментов, обводки, отборы |
+| CM | 68% | Точность передач, создание моментов, сохранение мяча, отборы и перехваты |
+| CDM | 80% | Отборы, перехваты и точность передач |
+| LB / RB | 65% | Отборы, создание моментов, перехваты |
+| CB | 75% | Верховые дуэли, перехваты, отборы |
+| GK | 75% | Процент отражённых ударов, точность передач |
+
+После объединения показателей игра учитывает число клубных матчей и силу лиги. Сохраняются множители для позиции. Вратари получают 60% рассчитанных очков за личную игру, центральные защитники — 65%, крайние защитники и опорники — 70%, центральные полузащитники — 80%, крайние и атакующие полузащитники — 95%, нападающие и вингеры — 100%.
+
+**Голосование.** В жюри входит по одному представителю 100 лучших стран по игровому рейтингу ФИФА на конец сезона. Каждый выбирает десятку из 30 кандидатов. За места с первого по десятое начисляется 15, 12, 10, 8, 7, 5, 4, 3, 2 и 1 очко. Побеждает игрок с наибольшей суммой очков жюри. При равенстве сравниваются первые места, вторые и так далее до десятого. При полном совпадении сохраняется порядок номинации.
+
+Из 100 журналистов 35 одинаково взвешивают основные критерии, 20 особенно ценят личные показатели, 15 — трофеи, 10 — сборные, 10 — клубы, 5 — решающие матчи и 5 — тактический вклад. Индивидуальные веса отличаются от базовых в пределах 4%. Часть жюри отдаёт небольшое предпочтение соотечественникам (до 2%) и игрокам своего чемпионата (до 1%). Вклад в финале ЧМ может добавить до 3% к оценке журналиста, в финале ЛЧ — до 2%. Пока страна остаётся в сотне, её представитель сохраняет предпочтения.
+
+В сводке можно раскрыть оценку сезона первой пятёрки, результаты всех 30 номинантов и бюллетени по странам. Голоса сохраняются вместе с карьерой. Результаты прошлых сезонов из старых сохранений не пересчитываются.
 
 **Победа на чемпионате мира даёт до 32 очков.** Для каждого чемпиона в первой пятёрке можно раскрыть расчёт. Учитываются только матчи финального турнира от группового этапа до финала, включая дополнительное время.
 

@@ -1,6 +1,8 @@
 """Тексты для отчётов: названия трофеев, наград, стадий, форматы денег."""
 from .i18n import tr, LANG
 from . import i18n
+from .ballon import POINTS
+from .performance import WEIGHTS, SIDE
 
 def money(m):
     if m <= 0:
@@ -60,6 +62,32 @@ def qualification_text(season, d):
     return tr("qualification.next", competition=lang_name(d.comps[entry["code"]]),
               basis=qualification_basis(entry, d), route=route)
 
+def action_text(pos, stats):
+    """Только показатели с ненулевым весом у этой позиции."""
+    if not stats:
+        return ""
+    keys = ("shots", "creation", "passes", "control", "dribbles", "tackles", None, "aerial", "saves", "rating")
+    weights = WEIGHTS[SIDE.get(pos, pos)][1]
+    values = []
+    for key, weight in zip(keys, weights):
+        if not weight or not key or (key == "rating" and not stats.get("rating")):
+            continue
+        if key == "passes":
+            values.append(tr("actions.passes", pct=100 * stats["completed"] / stats["passes"]))
+        elif key == "saves":
+            values.append(tr("actions.saves", pct=100 * stats["saves"] / max(1, stats["faced"]), **stats))
+        else:
+            values.append(tr("actions." + key, **stats))
+    return " · ".join(values)
+
+def voting_rules(b):
+    return tr("vote.rules", n=len(b["ballots"]), points=", ".join(map(str, POINTS)))
+
+def country_ballots(b, d):
+    for country in sorted(b["ballots"], key=lambda c: d.country_name(c, i18n.LANG)):
+        choices = [b["top"][place - 1] for place in b["ballots"][country]]
+        yield country, d.country_name(country, i18n.LANG), tr("jury." + b["jury"][country]), list(zip(choices, POINTS))
+
 def award_breakdown_lines(top):
     lines = []
     for place, entry in enumerate(top[:5], 1):
@@ -74,6 +102,8 @@ def award_breakdown_lines(top):
             if defensive:
                 stats += " · " + tr("vote.clean_sheets", n=evidence["cs"])
             details.append(stats)
+            if actions := evidence.get("actions"):
+                details.append(action_text(entry["pos"], actions))
             matches = evidence["matches"]
             if matches:
                 counts = {key: sum(match[key] for match in matches) for key in ("minutes", "goals", "assists", "cs")}
@@ -98,7 +128,8 @@ def award_breakdown_lines(top):
             competitions.append(f"{name} ({finish}) +{points:.1f}")
         if competitions:
             details.append(" · ".join(competitions))
-        lines.append((f"{place}. {entry['name']} — {entry['pts']:.1f}", "\n".join(details)))
+        label = tr("vote.base", score=entry["pts"]) if "votes" in entry else f"{entry['pts']:.1f}"
+        lines.append((f"{place}. {entry['name']} — {label}", "\n".join(details)))
     return lines
 
 def stage(code):

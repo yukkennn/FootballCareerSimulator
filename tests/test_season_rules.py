@@ -11,6 +11,9 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from game.career import Career
+from game.ballon import POINTS, PROFILES, select_jury, journalist, final_impact, vote, tally_ballots
+from game.performance import season_actions, action_index
+from game.positions import POSITIONS
 from game.data import GameData
 from game.national import generation_boost, generation_chance, knockout_draw, update_ranking
 from game.euro_draw import draw_league_phase
@@ -18,9 +21,9 @@ from game import coaches, i18n, squad
 from game.stats import (award_late_stage, award_match_rate, ballon_result_points, ballon_title_bonus,
                         club_award_results, competition_performance, national_award_result, national_finals_comp,
                         rank_ballon, world_cup_points)
-from game.text import award_breakdown_lines, league_labels, qualification_text
+from game.text import action_text, award_breakdown_lines, league_labels, qualification_text
 from game.web.coach import best_coach_html
-from game.web.report import league_table_html, season_html, season_winners_html
+from game.web.report import ballon_html, league_table_html, season_html, season_winners_html
 from game.world import World, UEFA_QUALIFYING
 
 
@@ -102,18 +105,13 @@ class SeasonRules(unittest.TestCase):
         self.assertEqual(set(legacy.fifa), set(world.nat))
 
     def test_ballon_compares_positions_and_shows_score_components(self):
-        class NoNoise:
-            @staticmethod
-            def uniform(low, high):
-                return low
-
         common = {"apps": 45, "ls": 100, "ovr": 88, "award_evidence": {"results": []}, "award_late": 0}
         keeper = dict(common, name="Keeper", pos="GK", award_rate=award_match_rate("GK", 45, 0, 0, 34))
         striker = dict(common, name="Striker", pos="ST", award_rate=award_match_rate("ST", 45, 19, 2, 0))
-        ranked = rank_ballon([striker, keeper], NoNoise())
+        ranked = rank_ballon([striker, keeper])
         self.assertEqual(ranked[0]["name"], "Striker")
         # An exceptional contribution in decisive games can still put the keeper first.
-        ranked = rank_ballon([striker, dict(keeper, award_late=9)], NoNoise())
+        ranked = rank_ballon([striker, dict(keeper, award_late=9)])
         self.assertEqual(ranked[0]["name"], "Keeper")
         self.assertEqual(ranked[0]["pts"], round(sum(ranked[0]["parts"].values()), 1))
         self.assertEqual(award_breakdown_lines([{"name": "Old save"}]), [])
@@ -125,7 +123,7 @@ class SeasonRules(unittest.TestCase):
         groups = [("ST", "CF", "LW", "RW"), ("CAM", "LM", "RM"), ("CM",),
                   ("LB", "RB", "CDM"), ("CB",), ("GK",)]
         candidates = [dict(common, pos=pos) for group in groups for pos in group]
-        ranked = rank_ballon(candidates, random.Random(1))
+        ranked = rank_ballon(candidates)
         performance = {row["pos"]: row["parts"]["performance"] for row in ranked}
         for group, expected in zip(groups, (26.3, 25.0, 21.1, 18.4, 17.1, 15.8)):
             for pos in group:
@@ -135,22 +133,97 @@ class SeasonRules(unittest.TestCase):
             self.assertEqual((parts["titles"], parts["progress"], parts["deciding"], parts["ovr"]),
                              (15, 6, 4.7, 1.5))
 
-    def test_ballon_vote_can_only_change_a_close_result(self):
-        class Vote:
-            def __init__(self):
-                self.draws = iter((0, 1))
+    def test_position_stats_for_all_roles(self):
+        for pos in POSITIONS:
+            evidence = dict(games=42, goals=0 if pos == "GK" else 8, assists=5, cs=12, results=[], matches=[])
+            p = dict(pos=pos, id="test", ovr=86, opponent=78, conceded=1.1, rating=7.1,
+                     award_evidence=evidence, apps=42, ls=90, award_rate=1, award_late=0)
+            stats = season_actions(p, 123, 2030)
+            self.assertEqual(stats, season_actions(p, 123, 2030))
+            self.assertLessEqual(stats["completed"], stats["passes"])
+            self.assertTrue(action_text(pos, stats))
+            if pos == "GK":
+                self.assertLessEqual(stats["saves"], stats["faced"])
+                weaker = dict(stats, saves=0)
+            else:
+                self.assertGreaterEqual(stats["on_target"], evidence["goals"])
+                self.assertEqual(stats["chances"], stats["key_passes"] + evidence["assists"])
+                weaker = dict(stats, tackles=0, interceptions=0, completed=0, key_passes=0,
+                              chances=evidence["assists"], aerial=0, dribbles=0, retention=45)
+            self.assertGreater(action_index(pos, evidence, stats), action_index(pos, evidence, weaker), pos)
+            scores = [rank_ballon([dict(p, award_evidence=dict(evidence, actions=a))])[0]["pts"] for a in (stats, weaker)]
+            self.assertGreater(scores[0], scores[1], pos)
+            self.assertEqual(season_actions(dict(p, award_evidence={"games": 0}), 123, 2030), {})
 
-            def uniform(self, low, high):
-                return next(self.draws)
+    def test_jury_members_follow_ranking_and_keep_preferences(self):
+        countries = list(self.data.countries)[:103]
+        first = select_jury(countries[:100], {}, 83)
+        second = select_jury(countries[3:], first, 83)
+        self.assertEqual(Counter(second.values()), {k: v[0] for k, v in PROFILES.items()})
+        self.assertEqual(set(second), set(countries[3:]))
+        for code in first.keys() & second.keys():
+            self.assertEqual(first[code], second[code])
+            self.assertEqual(journalist(83, code, first[code]), journalist(83, code, second[code]))
 
-        common = {"apps": 42, "ls": 100, "pos": "ST", "award_rate": 1, "award_late": 0,
-                  "award_evidence": {"results": []}}
-        star = dict(common, name="Leader", ovr=90)
-        close = dict(common, name="Close", ovr=89)
-        behind = dict(common, name="Behind", ovr=82)
-        ranked = rank_ballon([star, close, behind], Vote())
-        self.assertEqual([row["name"] for row in ranked], ["Close", "Leader", "Behind"])
-        self.assertEqual(ranked[2]["parts"]["vote"], 0)
+    def test_journalists_count_each_ballot_and_keep_results_after_reload(self):
+        career = Career(self.data, "Test Player", "GER", "CM", seed=65)
+        career.player.age = 21
+        career.club_id = "ger-bayern-munich"
+        rec = career.play_season()
+        b = rec["ballon"]
+        self.assertEqual(len(b["top"]), 30)
+        self.assertEqual(set(b["ballots"]), set(sorted(career.world.fifa, key=career.world.fifa.get, reverse=True)[:100]))
+        self.assertEqual(sum(p["votes"] for p in b["top"]), 6700)
+        counts = [[0]*10 for _ in b["top"]]
+        for choices in b["ballots"].values():
+            self.assertEqual(len(choices), 10)
+            self.assertEqual(len(set(choices)), 10)
+            for i, place in enumerate(choices):
+                self.assertIn(place, range(1, 31))
+                counts[place-1][i] += 1
+        for row, tally in zip(b["top"], counts):
+            self.assertNotIn("vote", row.get("parts", {}))
+            self.assertEqual(tally, row["places"])
+            self.assertEqual(row["votes"], sum(x*y for x,y in zip(POINTS,tally)))
+        saved = json.loads(json.dumps(career.to_dict()))
+        clone = Career.from_dict(saved, self.data)
+        self.assertEqual(b, clone.seasons[-1]["ballon"])
+        self.assertEqual(career.jury, clone.jury)
+        legacy = dict(saved, seasons=[])
+        legacy.pop("jury")
+        self.assertEqual(Career.from_dict(legacy, self.data).jury, {})
+        old = {"year": 2030, "top": [dict(b["top"][0], parts={"vote": .5})]}
+        old["top"][0].pop("votes")
+        html = ballon_html(old, self.data)
+        self.assertIn(i18n.tr("vote.vote"), html)
+        self.assertNotIn(i18n.tr("vote.results"), html)
+
+    def test_jury_weights_can_change_the_winner_without_a_random_bonus(self):
+        candidate = dict(pos="ST", nat="XXX", country="YYY", award_evidence={"results": [], "matches": []})
+        striker = dict(candidate, name="Scorer", parts=dict(performance=42, titles=0, progress=0, deciding=0), pts=42)
+        champ = dict(candidate, name="Champion", parts=dict(performance=22, titles=18, progress=0, deciding=0), pts=40,
+                     award_evidence={"results": [{"code": "WC", "vote_points": 18}], "matches": []})
+        ranked, ballots = vote([striker, champ], {"ENG": "individual", "BRA": "international", "ARG": "titles"}, 21)
+        self.assertEqual(ranked[0]["name"], "Champion")
+        self.assertEqual(ballots, {"ENG": [2, 1], "BRA": [1, 2], "ARG": [1, 2]})
+        self.assertEqual(ranked[0]["votes"], 42)
+        match = dict(code="WC", stage="F", goals=2, assists=0, minutes=90, cs=0)
+        self.assertEqual(final_impact({"award_evidence": {"matches": [match, dict(match, code="UCL")]}}), .05)
+        self.assertEqual(final_impact({"award_evidence": {"matches": [dict(match, stage="SF")]}}), 0)
+
+    def test_ballot_ties_use_place_counts_then_nomination_order(self):
+        nominees = [{"id": i} for i in range(10)]
+        # 10 + 5 против 15 + 0. Сумма равна, второму отдали первое место.
+        ranked, ballots = tally_ballots(nominees, {"A": [1, 2, 0], "B": [3, 4, 5, 6, 7, 0]})
+        by_id = {p["id"]: i for i, p in enumerate(ranked)}
+        self.assertEqual(ranked[by_id[0]]["votes"], ranked[by_id[1]]["votes"])
+        self.assertLess(by_id[1], by_id[0])
+        self.assertLess(by_id[1], by_id[3])
+        self.assertEqual(ballots["A"][0], by_id[1] + 1)
+        # 10 + 7 против 12 + 5. Первых мест нет, больше вторых у второго.
+        ranked, _ = tally_ballots(nominees, {"A": [2, 1, 0], "B": [3, 4, 5, 6, 0, 1]})
+        tied = [p["id"] for p in ranked if p["votes"] == 17]
+        self.assertEqual(tied, [1, 0])
 
     def test_ballon_tournament_points_and_saved_breakdown(self):
         for code, stage, raw, points in (("UCL", "W", 25, 22), ("UCL", "F", 14, 6),
@@ -160,7 +233,7 @@ class SeasonRules(unittest.TestCase):
             evidence = dict(games=45, goals=30, assists=5, matches=[], results=[result])
             player = dict(name="Test", pos="ST", apps=45, ls=100, ovr=90,
                           award_rate=1, award_late=12, award_evidence=evidence)
-            winner = rank_ballon([player], random.Random(1))[0]
+            winner = rank_ballon([player])[0]
             parts = winner["parts"]
             self.assertEqual(parts["titles" if stage == "W" else "progress"], points)
             self.assertEqual(parts["deciding"], 14)
@@ -243,7 +316,7 @@ class SeasonRules(unittest.TestCase):
         evidence = dict(perf, results=[result])
         nominee = dict(name="Test", pos="GK", apps=40, ls=100, ovr=88, award_late=1, award_rate=1,
                        award_evidence=evidence)
-        ranked = json.loads(json.dumps(rank_ballon([nominee], random.Random(1))))
+        ranked = json.loads(json.dumps(rank_ballon([nominee])))
         self.assertEqual(ranked[0]["parts"]["titles"], ballon_result_points(result))
         previous = i18n.LANG
         try:

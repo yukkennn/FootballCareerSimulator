@@ -30,6 +30,15 @@ def act(app, name, arg="", form=None):
     return out
 
 def check_winners(app, season, html):
+    if b := season.get("ballon"):
+        assert len(b["top"]) == 30 and len(b["ballots"]) == len(b["jury"]) == 100
+        assert sum(p["votes"] for p in b["top"]) == 6700
+        assert tr("vote.results") in html and tr("vote.countries") in html
+        assert tr("vote.vote") not in html
+        assert all(len(set(ballot)) == len(ballot) == 10 for ballot in b["ballots"].values())
+        assert tr("vote.explain") in html
+        if season.get("actions"):
+            assert tr("actions.title") in html
     winners = season["winners"]
     headline = tr("report.winners")
     block = season_winners_html(season, app.d)

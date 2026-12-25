@@ -924,7 +924,7 @@ def board_reason_text(key, r):
         return tr("board.cup", c=short_trophy(code), s=stage(st))
     return key
 
-def coach_season_html(c, d, r, expanded=False):
+def coach_season_html(c, d, r, expanded=False, sections=()):
     h = [f"<body style='color:{theme.TEXT}; font-size:14px;'>"]
     lg = f"{r['league_name']} ({d.country_name(r['league_country'], i18n.LANG)})"
     h.append(f"<div style='margin-top:6px; padding:8px 12px; background:{theme.PANEL2}; border-radius:8px;'>"
@@ -962,7 +962,7 @@ def coach_season_html(c, d, r, expanded=False):
     h.append(best_coach_html(r, d))
     if r.get("ballon"):
         from .pages import ReportPage
-        h.append(ReportPage.ballon_html(r["ballon"], d))
+        h.append(ReportPage.ballon_html(r["ballon"], d, sections))
     h.append(season_winners_html(r, d, expanded))
     # --- руководство
     a, b = r["anger_before"], r["anger_after"]
@@ -997,7 +997,7 @@ class CoachReportPage(QWidget):
         root = QVBoxLayout(self); root.setContentsMargins(32, 24, 32, 24); root.setSpacing(12)
         root.addWidget(label(tr("creport.title", s=rec["season"]), "title"))
         view = QTextBrowser(); view.setOpenLinks(False); root.addWidget(view, 1)
-        set_season_report(view, lambda expanded: coach_season_html(career, data, rec, rec["year"] in expanded))
+        set_season_report(view, lambda expanded: coach_season_html(career, data, rec, f"winners:{rec['year']}" in expanded, expanded))
         row = QHBoxLayout()
         key = f"c:{len(career.coach['seasons']) - 1}"
         dz = QPushButton(f"{tr('web.diary_btn')} {rec['season']}"); dz.setIcon(qicon("book", theme.TEXT)); dz.clicked.connect(lambda: self.diary.emit(key)); row.addWidget(dz)
