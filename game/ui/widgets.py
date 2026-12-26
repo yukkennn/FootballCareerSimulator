@@ -4,6 +4,7 @@ from PySide6.QtCore import Qt, QRectF, QPointF, QSize
 from PySide6.QtGui import QPixmap, QPainter, QColor, QFont, QPen, QBrush, QLinearGradient, QPolygonF
 from PySide6.QtWidgets import QWidget, QFrame, QLabel, QHBoxLayout, QVBoxLayout, QPushButton, QSizePolicy
 from ..positions import attr_names
+from ..names import report_name
 from ..text import stars_text
 from ..i18n import tr
 from . import theme
@@ -75,7 +76,7 @@ class PlayerCard(QWidget):
                    f"{pl.height} {tr('start.cm')} · {tr('foot_short.' + pl.foot)}")
         f.setPixelSize(20); f.setBold(True); p.setFont(f); p.setPen(QColor(theme.TEXT))
         width = self.width() - 28
-        name = p.fontMetrics().elidedText(pl.name, Qt.ElideRight, width)
+        name = p.fontMetrics().elidedText(report_name(pl.name), Qt.ElideRight, width)
         p.drawText(QRectF(14, 112, width, 28), Qt.AlignCenter, name)
         p.setPen(QPen(QColor(255, 255, 255, 40), 1)); p.drawLine(20, 148, self.width() - 20, 148)
         names, vals = attr_names(pl.pos), pl.attrs()

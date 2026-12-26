@@ -13,6 +13,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from game.career import Career
 from game.ballon import POINTS, PROFILES, select_jury, journalist, final_impact, vote, tally_ballots
 from game.performance import season_actions, action_index
+from game.season_view import attributes, badge_file, badges, national_rows, table_preview
+from game.names import report_name
+from game.paths import ROOT
 from game.positions import POSITIONS
 from game.data import GameData
 from game.national import generation_boost, generation_chance, knockout_draw, update_ranking
@@ -511,6 +514,52 @@ class SeasonRules(unittest.TestCase):
         self.assertEqual(html.count(text), 1)
         self.assertLess(html.index(text), html.index(i18n.tr("report.nat_title", c=self.data.country_name("ENG", i18n.LANG))))
         self.assertNotIn(text, season_winners_html(saved, self.data))
+
+    def test_report_skills_survive_save_and_next_season(self):
+        career = Career(self.data, "Максим Волков", "ENG", "GK", seed=15)
+        career.player.age = 21
+        career.club_id = "eng-hull-city"
+        before = career.player.attrs()
+        season = career.play_season()
+        after = career.player.attrs()
+        self.assertEqual(season["attrs_start"], before)
+        self.assertEqual(season["attrs_end"], after)
+        career.play_season()
+        saved = Career.from_dict(json.loads(json.dumps(career.to_dict())), self.data)
+        snapshot = saved.seasons[0]
+        self.assertEqual(snapshot["attrs_end"], after)
+        self.assertEqual(saved.name, "Максим Волков")
+        self.assertEqual(report_name(saved.name), "Maksim Volkov")
+        self.assertEqual(report_name("Vinícius Júnior"), "Vinícius Júnior")
+        self.assertEqual([row[0] for row in attributes("GK", snapshot)], ["DIV", "HAN", "KIC", "REF", "SPD", "POS"])
+        html = season_html(saved, self.data, snapshot)
+        self.assertIn("Maksim Volkov", html)
+        self.assertEqual(html.count('<div class="skill">'), 6)
+        del snapshot["attrs_start"], snapshot["attrs_end"]
+        old = season_html(saved, self.data, snapshot)
+        self.assertIn(i18n.tr("season.missing"), old)
+        self.assertNotIn('<div class="skill">', old)
+
+    def test_badge_assets_cover_leagues_and_cups(self):
+        self.assertFalse(set(self.data.leagues) - set(badges()))
+        for file in badges().values():
+            self.assertTrue((ROOT / "assets" / "competitions" / file).is_file(), file)
+        self.assertEqual(badge_file("league", {"league": "eng-premier-league"}), "eng-premier-league.png")
+        self.assertEqual(badge_file("cup", {"league_country": "ESP"}), "ESP-cup.png")
+        self.assertEqual(badge_file("UCL", {}), "UCL.png")
+        self.assertIsNone(badge_file("friendly", {}))
+
+    def test_national_appearances_and_coach_preview(self):
+        game = dict(kind="friendly", games=2, team_games=4, info={})
+        season = dict(intl={"called": True}, nat_comps=[game])
+        self.assertEqual(list(national_rows(season, self.data, str))[0][1], "2 / 4")
+        game["games"] = 0
+        self.assertEqual(list(national_rows(season, self.data, str))[0][1], "0 / 4")
+        season["intl"]["called"] = False
+        self.assertFalse(list(national_rows(season, self.data, str)))
+        rows = [[str(i)] for i in range(1, 21)]
+        self.assertEqual(table_preview(rows, "20"), rows[:5] + [rows[-1]])
+        self.assertEqual(table_preview(rows, "1"), rows[:6])
 
     def test_country_coefficients_use_points_per_distinct_club(self):
         world = World(self.data, random.Random(7))

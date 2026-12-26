@@ -1,0 +1,103 @@
+"""Общие для сайта и настольной игры данные отчёта за конкретный сезон."""
+import csv
+from functools import lru_cache
+from html import escape
+
+from . import i18n
+from .i18n import tr
+from .paths import DATA
+from .positions import attr_names
+from .text import lang_name, nat_result, stage
+
+
+@lru_cache(maxsize=1)
+def badges():
+    # В браузере в виртуальной ФС есть каталог данных, а картинки раздаёт сайт.
+    with (DATA / "competition_badges.csv").open(encoding="utf-8-sig") as f:
+        return {row["competition"]: row["file"] for row in csv.DictReader(f)}
+
+
+def badge_file(code, season):
+    if code == "league":
+        code = season.get("league")
+    elif code in ("cup", "league_cup", "supercup"):
+        code = f'{season["league_country"]}-{code}'
+    return badges().get(code)
+
+
+def league_title(comp, season, d, flag):
+    title = escape(lang_name(comp))
+    country = (season or {}).get("league_country")
+    if country in d.countries and comp.get("code") == "league":
+        name = escape(d.country_name(country, i18n.LANG))
+        title = title.replace(f"({name})", f" · {flag}{name}")
+    return title
+
+
+def attributes(pos, season):
+    start, end = season.get("attrs_start") or [], season.get("attrs_end") or []
+    return [(name, tr("skill." + name), before, after)
+            for name, before, after in zip(attr_names(pos), start, end)]
+
+
+def season_metrics(s, pos=None):
+    if pos is None:
+        return [(tr("season.rank"), s["rank"]), (tr("season.goal"), s["target"]),
+                (tr("season.points"), 3 * s["w"] + s["d"]), (tr("season.cups"), len(s["trophies"])),
+                (tr("sc.rating"), round(s["rating"]))]
+    stats = [(tr("season.games"), s["games"])]
+    if pos == "GK":
+        stats.append((tr("season.cs"), s["cs"]))
+    else:
+        stats.extend([(tr("season.goals"), s["goals"]), (tr("season.assists"), s["assists"])])
+    return stats + [(tr("col.rating"), f'{s["rating"]:.2f}' if s.get("rating") else "—"),
+                    ("OVR", s["ovr_end"])]
+
+
+def outcome(comp):
+    result = comp["result"]
+    if comp["code"] in ("league", "youth"):
+        rank = result["rank"]
+        return (tr("season.champion") if rank == 1 else tr("season.place", n=rank)), rank == 1
+    code = result.get("stage") or "early"
+    return stage(code).capitalize(), code == "W"
+
+
+def national_status(season):
+    intl = season.get("intl") or {}
+    if not intl.get("called"):
+        return tr("report.nat_not_called")
+    if not intl.get("caps"):
+        return tr("season.no_games")
+    return tr("report.nat_called")
+
+
+def national_rows(s, d, nation):
+    """Разделяем матчи игрока и команды. Вставляем флаги только для известных соперников."""
+    called = (s.get("intl") or {}).get("called")
+    for e in s.get("nat_comps") or []:
+        games = e.get("team_games")
+        played = str(e["games"]) if games is None else f'{e["games"]} / {games}'
+        appearances = played if called and (games or e["games"]) else ""
+        opponents = {}
+
+        def opponent(code):
+            key = f"[{len(opponents)}]"
+            opponents[key] = nation(code) if code in d.countries else escape(str(code))
+            return key
+
+        result = escape(nat_result(e, d, opponent))
+        for key, label in opponents.items():
+            result = result.replace(key, label)
+        group = (e.get("info") or {}).get("table") if e["kind"] in ("unl", "qual") else None
+        if result or appearances:
+            yield e, appearances, result, group
+
+
+def table_preview(rows, club, limit=6):
+    """Показываем лидеров и оставляем свою команду в поле зрения."""
+    top = rows[:limit]
+    if any(row[0] == club for row in top):
+        return top
+    own = next((row for row in rows if row[0] == club), None)
+    return top[:-1] + [own] if own else top

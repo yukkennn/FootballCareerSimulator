@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 210" preserveAspectRatio="none" aria-hidden="true">
+<defs>
+<linearGradient id="fsky" x2="0" y2="1">
+<stop stop-color="#102026"/>
+<stop offset=".68" stop-color="#3c807e"/>
+<stop offset="1" stop-color="#204949"/>
+</linearGradient>
+<radialGradient id="flamp">
+<stop stop-color="#edfff7"/>
+<stop offset=".18" stop-color="#aaffeb" stop-opacity=".65"/>
+<stop offset="1" stop-color="#38c4bc" stop-opacity="0"/>
+</radialGradient>
+<linearGradient id="fray" x2="0" y2="1">
+<stop stop-color="#c0fff2" stop-opacity=".25"/>
+<stop offset="1" stop-color="#c0fff2" stop-opacity=".01"/>
+</linearGradient>
+<pattern id="frows" width="27" height="9" patternUnits="userSpaceOnUse">
+<path stroke="#69a4a6" stroke-width="2" opacity=".5" d="M0 6h3m9-2h2m7-2h4m-8 6h3M6 1h2"/>
+<path stroke="#fff" opacity=".7" stroke-width="1" d="M5 3h1m17 4h1"/>
+</pattern>
+<pattern id="fspots" width="9" height="7" patternUnits="userSpaceOnUse">
+<rect fill="#f2fff4" width="6" height="4" rx="1.5"/>
+</pattern>
+</defs>
+<path fill="url(#fsky)" d="M0 0h640v210H0z"/>
+<path fill="#0c2429" d="M0 68Q305 144 640 13V0H0ZM0 114Q330 150 640 78v132H0Z"/>
+<path fill="url(#frows)" d="M0 120Q330 156 640 84v99L0 199Z"/>
+<path fill="none" stroke="#54ada4" opacity=".7" stroke-width="2" d="M0 136Q330 172 640 100M0 147Q330 177 640 113M0 177Q330 185 640 145"/>
+<path d="M0 183L640 175V210H0Z" fill="#16554f"/>
+<path d="M0 179L640 170M0 184L640 177" stroke="#94e0d0" fill="none"/>
+<path fill="url(#fray)" d="M118 36 6 200h389L187 36ZM555 14 410 182h230V0Z"/>
+<g transform="translate(120,26) rotate(6)">
+<ellipse rx="139" ry="83" cx="50" cy="15" fill="url(#flamp)"/>
+<rect width="98" height="26" fill="url(#fspots)"/>
+</g>
+<g transform="translate(539,19) rotate(-14)">
+<ellipse rx="168" ry="100" cx="50" cy="13" fill="url(#flamp)"/>
+<rect width="132" height="26" fill="url(#fspots)"/>
+</g>
+</svg>

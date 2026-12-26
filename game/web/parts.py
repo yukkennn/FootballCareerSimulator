@@ -1,6 +1,7 @@
 """Общие куски HTML: эмблема, карточка игрока, график рейтинга, карточка клуба, кнопки."""
 from html import escape
 from ..paths import ROOT
+from ..names import report_name
 from ..positions import attr_names
 from ..text import stars_text
 from ..i18n import tr
@@ -57,7 +58,7 @@ def player_card(pl, sub="", flag_html=""):
     return (f'<div class="pcard" style="--tc:{tier_color(ovr)}">'
             f'<div class="pc-top"><div><div class="pc-ovr">{ovr}</div><div class="pc-pos">{esc(pl.pos)}</div></div>'
             f'<div class="pc-sub">{flag_html}{esc(sub)}<br><span>{pl.height} {tr("start.cm")} · {esc(tr("foot_short." + pl.foot))}</span></div></div>'
-            f'<div class="pc-name">{esc(pl.name)}</div><div class="pc-attrs">{"".join(rows)}</div></div>')
+            f'<div class="pc-name">{esc(report_name(pl.name))}</div><div class="pc-attrs">{"".join(rows)}</div></div>')
 
 def ovr_chart(pts, title):
     """График рейтинга по возрасту (SVG), лучшая точка отмечена золотом."""

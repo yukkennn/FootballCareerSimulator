@@ -286,6 +286,15 @@ DOUBLE_SURNAME = {"es": 0.06, "la": 0.05, "pt": 0.08, "br": 0.04}     # иног
 def region_of(nat, conf=None):
     return REGION.get(nat) or CONF_REGION.get(conf, "en")
 
+_CYRILLIC = dict(zip("абвгдеёжзийклмнопрстуфхцчшщъыьэюяіїєґқғңөұүәһ",
+                     ("a","b","v","g","d","e","yo","zh","z","i","y","k","l","m","n","o","p","r","s","t","u","f","kh",
+                      "ts","ch","sh","shch","","y","","e","yu","ya","i","yi","ye","g","q","gh","ng","o","u","u","a","h")))
+_LATIN = str.maketrans({**_CYRILLIC, **{k.upper(): v.capitalize() for k, v in _CYRILLIC.items()}})
+
+def report_name(name):
+    """Одинаковое написание в RU и EN. Не меняем введённое имя в сохранении."""
+    return name.translate(_LATIN)
+
 def gen_name(rng, nat, conf):
     r = region_of(nat, conf)
     first, last = NAMES[r]

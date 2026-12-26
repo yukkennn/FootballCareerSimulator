@@ -48,6 +48,18 @@ function draw(html) {
   if (root.querySelector("#ai-settings")) settingsFill();
 }
 
+// В одном отчёте может быть несколько сезонов. Вкладки переключаются независимо.
+function selectReportTab(report, key) {
+  const panels = report.querySelectorAll("[data-season-panel]");
+  const panel = Array.from(panels).find(el => el.dataset.seasonPanel === key);
+  if (!panel) return;
+  panels.forEach(el => { el.hidden = el !== panel; });
+  report.querySelectorAll(".report-tab").forEach(tab => {
+    tab.setAttribute("aria-pressed", String(tab.dataset.seasonTab === key));
+  });
+  return panel;
+}
+
 // --- дневник сезона: Python готовит задание (res.llm), нейросеть пишет, результат сохраняется в сезоне (story_save)
 async function writeStory(job) {
   try {
@@ -62,7 +74,11 @@ async function writeStory(job) {
 // автодневник: после сезона, если нейросеть настроена и галочка включена, дневники пишутся по очереди в фоне
 let autoRunning = false;
 function redrawKeepScroll() {
-  const y = window.scrollY; draw(app.render()); window.scrollTo(0, y);
+  const y = window.scrollY;
+  const tabs = Array.from(root.querySelectorAll('.report-tab[aria-pressed="true"]'), el => el.dataset.seasonTab);
+  draw(app.render());
+  root.querySelectorAll("[data-season]").forEach((report, index) => selectReportTab(report, tabs[index]));
+  window.scrollTo(0, y);
 }
 async function runAuto() {
   const ai = aiCurrent();
@@ -179,6 +195,24 @@ async function download(d) {
 
 // --- события
 root.addEventListener("click", (e) => {
+  const tab = e.target.closest("[data-season-tab]");
+  if (tab) {
+    const report = tab.closest("[data-season]");
+    const panel = selectReportTab(report, tab.dataset.seasonTab);
+    if (!panel) return;
+    const votes = tab.hasAttribute("data-show-votes") && panel.querySelector("[data-votes]");
+    if (votes) {
+      votes.open = true;
+      votes.querySelector("summary").focus({ preventScroll: true });
+      votes.scrollIntoView({ block: "start" });
+    } else if (!tab.classList.contains("report-tab")) {
+      const selected = report.querySelector('.report-tab[aria-pressed="true"]');
+      selected.focus({ preventScroll: true });
+      if (selected.getBoundingClientRect().top < root.querySelector(".topbar").offsetHeight)
+        report.querySelector(".report-nav").scrollIntoView({ block: "start" });
+    }
+    return;
+  }
   const j = e.target.closest("[data-js]");
   if (j) {
     e.preventDefault();

@@ -13,14 +13,14 @@ from ..coach import COACH_START_MIN, COACH_START_MAX, COACH_START_DEFAULT
 from ..data import GameData
 from ..positions import TYPICAL_HEIGHT, HEIGHT_MIN, HEIGHT_MAX, LEFT_SIDE, RIGHT_SIDE
 from ..stars import gen_name
-from ..names import NAME_MAX_LENGTH, name_error
+from ..names import NAME_MAX_LENGTH, name_error, report_name
 from .. import stars as stars_mod
 from ..text import (money, trophy_name, stars_text, short_trophy, lang_name, club_result, nat_comp_name, nat_result, award_name,
                     season_award_names, chronicle_text)
 from ..ui import theme
 from ..icons import svg
 from .parts import esc, btn, logo, player_card, ovr_chart, club_card, kv, flag
-from .report import season_html
+from .report import BRAND, season_html
 from .coach import CoachScreens
 from .. import story as story_mod
 import html as _html, re
@@ -41,10 +41,10 @@ def club_stint_text(x, d):
 
 def end_sub(c):
     if c.coach_only:
-        return tr("end.sub_coach_only", name=c.name, age=c.player_retire_age, cage=c.player.age)
+        return tr("end.sub_coach_only", name=report_name(c.name), age=c.player_retire_age, cage=c.player.age)
     if c.coach and c.coach.get("seasons"):
-        return tr("end.sub_coach", name=c.name, age=c.player_retire_age, cage=c.player.age)
-    return tr("end.sub_young", name=c.name, age=c.player_retire_age)
+        return tr("end.sub_coach", name=report_name(c.name), age=c.player_retire_age, cage=c.player.age)
+    return tr("end.sub_young", name=report_name(c.name), age=c.player_retire_age)
 
 def summary_text(c, d):
     """Итоги карьеры текстом (кнопка «Экспорт» на финальном экране), как в десктопной версии."""
@@ -429,7 +429,7 @@ class WebApp(CoachScreens):
                 + f'<p class="muted small">{esc(tr("career.autosave"))}</p></div>')
         play = tr("career.play_academy") if youth else tr(f"career.play_{c.freq if not c.parent_id else 1}")
         footer = btn(esc(tr("career.retire")), "retire", kind="danger") + btn(svg("play") + esc(play), "play", kind="primary", extra="data-busy")
-        return screen(esc(pl.name), body, footer, left=btn(svg("menu"), "home", kind="ghost", extra=f'aria-label="{esc(tr("career.menu"))}"'))
+        return screen(esc(report_name(pl.name)), body, footer, left=btn(svg("menu"), "home", kind="ghost", extra=f'aria-label="{esc(tr("career.menu"))}"'))
 
     def a_season(self, arg):
         i, back = arg.split("|")
@@ -437,7 +437,7 @@ class WebApp(CoachScreens):
 
     def v_season(self):
         s = self.career.seasons[self.ctx["idx"]]
-        return screen(esc(tr("report.season", s=s["season"])), self.diary_btn(f"p:{self.ctx['idx']}") + season_html(self.career, self.d, s),
+        return screen(esc(tr("report.season", s=s["season"])), season_html(self.career, self.d, s), right=self.diary_btn(f"p:{self.ctx['idx']}"),
                       left=btn("‹", "back", self.ctx["back"], kind="ghost", extra=f'aria-label="{esc(tr("web.back"))}"'))
 
     # ------------------------------------------------------------------ дневник сезона (пишет нейросеть, см. game/story.py и web/llm.js)
@@ -519,7 +519,7 @@ class WebApp(CoachScreens):
         kind, _, s = story_mod.record(self.career, key)
         st = s.get("story")
         role = f" · {tr('end.tab.coach')}" if kind == "c" else ""
-        head = (f'<div class="panel club-h">{logo(self.d.clubs[s["club"]], 48)}<div><div class="h2">{esc(self.career.name)}</div>'
+        head = (f'<div class="panel club-h">{logo(self.d.clubs[s["club"]], 48)}<div><div class="h2">{esc(report_name(self.career.name))}</div>'
                 f'<div class="muted small">{esc(s["season"])} · {esc(s["club_name"])} · {esc(tr("career.age", n=s["age"]))}{esc(role)}</div></div></div>')
         if key in self._writing:
             body = head + f'<div class="panel center"><div class="spinner"></div><p class="muted">{esc(tr("web.diary_writing"))}</p></div>'
@@ -573,14 +573,20 @@ class WebApp(CoachScreens):
     def v_report(self):
         c, recs, reason = self.career, self.ctx["recs"], self.ctx["reason"]
         a, b = recs[0]["season"], recs[-1]["season"]
-        body = "".join(self.diary_btn(f"p:{next(i for i, x in enumerate(c.seasons) if x is s)}") + season_html(c, self.d, s) for s in recs)
+        body, diary = "", ""
+        for s in recs:
+            diary = self.diary_btn(f"p:{next(i for i, x in enumerate(c.seasons) if x is s)}")
+            if len(recs) > 1:
+                body += f'<div class="report-year"><b>{esc(s["season"])}</b>{diary}</div>'
+            body += season_html(c, self.d, s)
         if len(recs) > 1:
             G = sum(s["games"] for s in recs); A = sum(s["goals"] for s in recs); S = sum(s["assists"] for s in recs); CS = sum(s["cs"] for s in recs)
             tot = tr("report.stats_gk", g=G, c=CS) if c.pos == "GK" else tr("report.stats", g=G, a=A, s=S)
             body += f'<div class="panel"><b>{esc(tr("report.total"))}:</b> {esc(tot)}</div>'
         body += f'<p class="reason">{esc(tr("reason." + reason))}</p>'
         footer = btn(esc(tr("report.continue")), "after_report", kind="primary")
-        return screen(esc(tr("report.title1", a=a) if a == b else tr("report.title", a=a, b=b)), body, footer)
+        return screen(esc(tr("report.title1", a=a) if a == b else tr("report.title", a=a, b=b)), body, footer,
+                      left=BRAND, right=diary if len(recs) == 1 else "")
 
     def a_after_report(self, _):
         if self.career.status != "retired":

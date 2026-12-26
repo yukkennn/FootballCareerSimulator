@@ -7,6 +7,7 @@ const CACHE = "fcs-" + VERSION;                          // файлы игры:
 const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v0.27.7/full/";
 const PY_CACHE = "pyodide-v0.27.7";                      // Python не меняется между версиями игры - качается один раз
 const SHELL = ["./", "index.html", "style.css?v=" + VERSION, "app.js?v=" + VERSION, "llm.js?v=" + VERSION, "game.zip?v=" + VERSION, "manifest.webmanifest",
+               "report.css?v=" + VERSION, "assets/report/stadium.svg", "assets/report/kit.svg", "assets/report/ballon.png",
                "icon-192.png", "icon-512.png", "icon-180.png"];
 const PY_FILES = ["pyodide.js", "pyodide.asm.js", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json",
                   "sqlite3-1.0.0-cp312-cp312-pyodide_2024_0_wasm32.whl"].map((f) => PYODIDE + f);
@@ -37,7 +38,7 @@ self.addEventListener("fetch", (e) => {
       .catch(() => caches.match("index.html", { cacheName: CACHE })));
     return;
   }
-  const runtime = url.hostname === "cdn.jsdelivr.net" || url.pathname.includes("/assets/logos/") || url.pathname.includes("/assets/flags/");
+  const runtime = url.hostname === "cdn.jsdelivr.net" || /\/assets\/(logos|flags|competitions)\//.test(url.pathname);
   e.respondWith(caches.match(req, { ignoreVary: true }).then((hit) => hit || fetch(req).then((r) => {
     if (runtime && (r.ok || r.type === "opaque")) { const copy = r.clone(); caches.open("runtime").then((c) => c.put(req, copy)); }
     return r;

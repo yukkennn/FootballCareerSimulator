@@ -6,6 +6,13 @@ qicon(name, c)   - QIcon для версии для компьютера (цве
 
 # содержимое <svg viewBox="0 0 24 24">: stroke - currentColor, fill - none (кроме помеченных fill="currentColor")
 ICONS = {
+    "home": '<path d="M3 3h7v7H3zM3 14h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7z"/>',
+    "stats": '<path d="M4 20V11m8 9V4m8 16v-6"/>',
+    "tables": '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 9v12"/>',
+    "world": '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2q-9 10 0 20M12 2q9 10 0 20"/>',
+    "awards": '<path d="M6 3h12v6q0 7-6 7T6 9ZM6 5H2v2q0 5 5 5M18 5h4v2q0 5-5 5M12 16v5m-5 0h10"/>',
+    "team": '<circle cx="10" cy="7" r="4"/><path d="M3 21v-2q0-5 7-5t7 5v2m0-18q6 4 0 8m1 3q4 1 4 7"/>',
+    "next": '<path d="m9 5 7 7-7 7"/>',
     # мяч: круг, пятиугольник в центре и швы к краю
     "ball": ('<circle cx="12" cy="12" r="9"/><path d="M12 8.6L15.23 10.95L14 14.75L10 14.75L8.77 10.95Z" fill="currentColor"/>'
             '<path d="M12 8.6V5.7M15.23 10.95l2.76-.9M14 14.75l1.7 2.35M10 14.75l-1.7 2.35M8.77 10.95l-2.76-.9" stroke-width="1.5"/>'

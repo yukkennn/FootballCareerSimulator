@@ -52,17 +52,25 @@ def run(lang="ru", shots=False):
         w.on_play()
         assert isinstance(w.page, pages.ReportPage)
         view = w.page.findChild(pages.QTextBrowser)
+        def tab(key):
+            w.page.findChild(pages.QPushButton, "season_" + key).click()
+        assert pages.report_name(w.career.name) in view.toPlainText()
+        tab("stats")
+        assert pages.tr("season.skills") in view.toPlainText()
+        tab("tables")
+        tab("world")
         assert pages.tr("report.winners") in view.toPlainText()
         if n == 5:
+            tab("awards")
             b = w.career.seasons[-1]["ballon"]
             assert pages.tr("vote.results") in view.toPlainText()
             for key in ("results", "score", "jury"):
                 view.anchorClicked.emit(pages.QUrl(f"{key}:{b['year']}"))
             assert pages.tr("vote.explain") in view.toPlainText()
-            assert b["top"][-1]["name"] in view.toPlainText()
+            assert pages.report_name(b["top"][-1]["name"]) in view.toPlainText()
             code = next(iter(b["jury"]))
             view.anchorClicked.emit(pages.QUrl(f"juror:{b['year']}-{code}"))
-            assert "10. " + b["top"][b["ballots"][code][-1] - 1]["name"] in view.toPlainText()
+            assert "10. " + pages.report_name(b["top"][b["ballots"][code][-1] - 1]["name"]) in view.toPlainText()
         if n == 1:
             year = w.career.seasons[-1]["year"]
             collapsed = view.toPlainText()
@@ -71,6 +79,7 @@ def run(lang="ru", shots=False):
             assert pages.tr("report.fewer_winners") in view.toPlainText()
             view.anchorClicked.emit(pages.QUrl(f"winners:{year}"))
             assert view.toPlainText() == collapsed
+        tab("home")
         if n in (1, 3, 5): snap(f"5_report_{n}")
         w.after_report()
         if w.career.status == "offers":
@@ -185,7 +194,10 @@ def run(lang="ru", shots=False):
             if k in (0, 3): snap(f"9b_coach_mid_{k}")
             w.page.done.emit(w.page.tactic.value() if w.page.tactic else "")       # вторая половина (или уволен посреди сезона)
             assert isinstance(w.page, coach_pages.CoachReportPage)
+            for key in ("board", "tables", "awards", "world"):
+                w.page.findChild(pages.QPushButton, "season_" + key).click()
             assert pages.tr("report.winners") in w.page.findChild(pages.QTextBrowser).toPlainText()
+            w.page.findChild(pages.QPushButton, "season_home").click()
             if k in (0, 3): snap(f"9c_coach_report_{k}")
             w.after_coach_report()
             if w.career.status == "coach_offers":

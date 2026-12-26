@@ -10,7 +10,9 @@ from .. import stars as stars_mod
 from ..ui import theme
 from ..icons import svg
 from .parts import esc, btn, logo, club_card, kv, flag
-from .report import league_table_html, details_html, ballon_html, season_winners_html, award_breakdown_html, club_qualification_html
+from ..names import report_name
+from .report import (league_table_html, details_html, ballon_html, season_winners_html,
+                     award_breakdown_html, club_qualification_html, dashboard, metrics, _jump, _card, _badge, BRAND)
 
 POS_ORDER = ["GK", "CB", "LB", "RB", "CDM", "CM", "CAM", "LM", "RM", "LW", "RW", "CF", "ST"]
 # сортировка рынка: (ключ, номер столбца как в десктопной версии, по убыванию)
@@ -76,19 +78,19 @@ def verdict_text(r):
 def deal_text(m):
     f = money(m["fee"])
     if m["t"] == "buy":
-        return tr("deal.buy", n=m["name"], o=f"{m['ovr']:.0f}", f=f)
+        return tr("deal.buy", n=report_name(m["name"]), o=f"{m['ovr']:.0f}", f=f)
     if m["t"] == "loan_in":
-        return tr("deal.loan_in", n=m["name"], o=f"{m['ovr']:.0f}", f=f)
+        return tr("deal.loan_in", n=report_name(m["name"]), o=f"{m['ovr']:.0f}", f=f)
     if m["t"] == "loan_out":
-        return tr("deal.loan_out", n=m["name"], o=f"{m['ovr']:.0f}", f=f if m["fee"] > 0 else tr("deal.no_fee"))
+        return tr("deal.loan_out", n=report_name(m["name"]), o=f"{m['ovr']:.0f}", f=f if m["fee"] > 0 else tr("deal.no_fee"))
     if m["t"] == "scout":
-        return tr("deal.scout", n=m["name"], f=f)
+        return tr("deal.scout", n=report_name(m["name"]), f=f)
     if m["t"] == "sell":
-        return tr("deal.sell", n=m["name"], o=f"{m['ovr']:.0f}", f=f) if m.get("name") else tr("deal.sell_generic", f=f)
+        return tr("deal.sell", n=report_name(m["name"]), o=f"{m['ovr']:.0f}", f=f) if m.get("name") else tr("deal.sell_generic", f=f)
     if m["t"] == "talent":
-        return tr("deal.talent", n=m["name"], f=f)
+        return tr("deal.talent", n=report_name(m["name"]), f=f)
     if m["t"] in ("recall", "loan_back"):
-        return tr("deal." + m["t"], n=m["name"], o=f"{m['ovr']:.0f}", f=f)
+        return tr("deal." + m["t"], n=report_name(m["name"]), o=f"{m['ovr']:.0f}", f=f)
     return tr("deal.academy", f=f)
 
 def board_reason_text(key, r):
@@ -188,9 +190,9 @@ def squad_events_html(events):
         if not es:
             continue
         if k == "injury":
-            names = ", ".join(f"{e['name']} ({e['pos']}, {tr('inj.out', t=inj_text(e['halves']))})" for e in es)
+            names = ", ".join(f"{report_name(e['name'])} ({e['pos']}, {tr('inj.out', t=inj_text(e['halves']))})" for e in es)
         else:
-            names = ", ".join(f"{e['name']} ({e['pos']}, {e['ovr']:.0f})" for e in es)
+            names = ", ".join(f"{report_name(e['name'])} ({e['pos']}, {e['ovr']:.0f})" for e in es)
         out.append(f'<div style="color:{style[k]}">• {esc(tr("sqev." + k))}: {esc(names)}</div>')
     return "".join(out)
 
@@ -202,7 +204,7 @@ def best_coach_html(r, d):
     for i, x in enumerate(bc["top"], 1):
         nation = x.get("national_team")
         team = d.country_name(nation, i18n.LANG) if nation else d.clubs.get(x["club"], {}).get("name", "")
-        rows.append(f'<tr class="{"me" if x["me"] else ""}"><td>{i}</td><td>{flag(x.get("nat"), d)}{esc(x["name"])}<div class="muted small">{esc(team)}</div></td>'
+        rows.append(f'<tr class="{"me" if x["me"] else ""}"><td>{i}</td><td>{flag(x.get("nat"), d)}{esc(report_name(x["name"]))}<div class="muted small">{flag(nation, d)}{esc(team)}</div></td>'
                     f'<td>{x["pts"]:.1f}</td></tr>')
     extra = f'<div class="cap">{esc(tr("bc.my_rank", r=bc["rank"]))}</div>' if bc.get("rank") and bc["rank"] > 5 else ""
     breakdown = award_breakdown_html(bc["top"])
@@ -210,10 +212,13 @@ def best_coach_html(r, d):
             f'<table class="tbl bdo"><tbody>{"".join(rows)}</tbody></table>{extra}{breakdown}</div>')
 
 def coach_season_html(c, d, r):
-    h = []
-    lg = f"{r['league_name']} ({d.country_name(r['league_country'], i18n.LANG)})"
-    h.append(f'<div class="season-h"><div class="h2">{esc(r["club_name"])}</div><div class="muted small">{esc(lg)} · '
-             f'{esc(tr("career.age", n=r["age"]))} · {esc(tr("coach.project." + r["project"]))}</div></div>')
+    country = r["league_country"]
+    hero = (f'<div class="staff-profile"><div class="profile">{logo(d.clubs[r["club"]], 48)}'
+            f'<div><strong>{esc(r["club_name"])}</strong><div class="bio">{flag(country, d)}'
+            f'{esc(r["league_name"])} · {esc(d.country_name(country, i18n.LANG))}</div></div></div>'
+            f'<div class="manager"><b>{flag(c.nat, d)}{esc(report_name(c.name))}</b>'
+            f'<div class="muted small">{esc(tr("career.age", n=r["age"]))} · {esc(tr("coach.project." + r["project"]))}</div>'
+            f'</div></div>')
     diff = r["target"] - r["rank"]
     col = theme.ACCENT if diff > 0 else theme.RED if diff < -1 else theme.TEXT
     lines = [f'<div class="b" style="color:{col};font-size:16px">{esc(tr("creport.place", r=r["rank"], n=r["n"], t=kind_text(r["kind"]), e=r["target"]))}</div>']
@@ -227,8 +232,7 @@ def coach_season_html(c, d, r):
     lines += [f'<div class="gold">◆ {esc(trophy_name(t))}</div>' for t in r["trophies"]]
     lines += [f'<div class="award">★ {esc(award_name(a))}</div>' for a in r["awards"]]
     lines += [f'<div class="ev">• {esc(tr("event." + e["t"]))}</div>' for e in r.get("events", [])]
-    h.append('<div class="s-cols"><div class="s-l">')            # широкий экран: итоги слева, руководство справа
-    h.append(f'<div class="blk"><div class="pad lines">{"".join(lines)}</div>{club_qualification_html(r, d)}</div>')
+    summary = f'<div class="blk"><div class="pad lines">{"".join(lines)}</div>{club_qualification_html(r, d)}</div>'
     # --- руководство
     a, b = r["anger_before"], r["anger_after"]
     v = r.get("verdict")
@@ -253,18 +257,20 @@ def coach_season_html(c, d, r):
     if fin:
         money_lines.append(f'<div class="muted">{esc(tr("creport.fin", s=eur(fin["spent"]), i=eur(fin["income"]), b=eur(fin["budget"]), p=eur(fin.get("prize", 0.0))))}</div>')
     money_lines += [f'<div class="muted small">• {esc(deal_text(m))}</div>' for m in r.get("moves", [])]
-    if money_lines:
-        h.append(f'<div class="blk"><div class="pad lines">{"".join(money_lines)}</div></div>')
+    money = f'<div class="blk"><div class="pad lines">{"".join(money_lines)}</div></div>' if money_lines else ""
     sq = squad_events_html(r.get("squad_events") or [])
-    if sq:
-        h.append(f'<div class="blk"><div class="bh">{esc(tr("sqev.title"))}</div><div class="pad lines">{sq}</div></div>')
-    h.append(best_coach_html(r, d))
-    if r.get("ballon"):
-        h.append(f'<div class="blk"><div class="pad">{ballon_html(r["ballon"], d)}</div></div>')
-    h.append(season_winners_html(r, d))
-    h.append(f'</div><div class="s-r">{board}</div></div>')
-    h.append(details_html(d, r))
-    return '<section class="season">' + "".join(h) + "</section>"
+    squad = _card(tr("sqev.title"), f'<div class="pad lines">{sq}</div>') if sq else ""
+    league = next((x for x in r["comps"] if x["code"] == "league"), None)
+    preview = ""
+    if league and league.get("table"):
+        preview = _card(_badge("league", r, d) + esc(r["league_name"]), league_table_html(league, d, r["club"], r, preview=True),
+                        _jump("tables", tr("web.details") + svg("next")))
+    decision = _jump("board", svg("board") + esc(msg) + svg("next"), "blk verdict")
+    home = metrics(r) + decision + preview + summary
+    awards = best_coach_html(r, d) + (ballon_html(r["ballon"], d) if r.get("ballon") else "")
+    views = {"home": home, "tables": details_html(d, r), "board": board + money,
+             "team": squad, "awards": awards, "world": season_winners_html(r, d)}
+    return dashboard(r, hero, views, coach=True)
 
 # ---------------------------------------------------------------------- экраны (примесь к WebApp)
 class CoachScreens:
@@ -467,7 +473,7 @@ class CoachScreens:
         rank, n, kind = cc.expected(cid)
         head = (f'<div class="panel club-h">{logo(cl, 56)}<div><div class="h2">{esc(cl["name"])}</div>'
                 f'<div class="muted small">{esc(tr("coach.header_sub", league=lg["name"], country=d.country_name(lg["country"], i18n.LANG), stars=stars_text(w.stars(cid)), ovr=round(w.team_ovr(cid))))}</div>'
-                f'<div class="gold small">{flag(c.nat, d)}{esc(c.name)} · {esc(tr("career.age", n=c.player.age))}</div></div></div>')
+                f'<div class="gold small">{flag(c.nat, d)}{esc(report_name(c.name))} · {esc(tr("career.age", n=c.player.age))}</div></div></div>')
         info = kv([(tr("coach.info_rating"), f"{s['rating']:.0f}"), (tr("coach.info_rep"), f"{s['rep']:.0f}"),
                    (tr("coach.budget"), eur(s.get("budget", 0.0))), (tr("coach.info_contract"), tr("coach.years_left", n=s["contract_left"])),
                    (tr("coach.info_project"), tr("coach.project." + s["project"])),
@@ -780,10 +786,11 @@ class CoachScreens:
                 left += f'<div class="blk"><div class="bh">{esc(tr("sqev.title"))}</div><div class="pad lines">{ev}</div></div>'
             right = f'<details class="panel dopen"><summary class="b">{esc(tr("tab.lineup"))}</summary>{self.lineup_html()}</details>'
         lg = d.leagues[mid["lid"]]
-        x = {"name_ru": f"{tr('mid.table')}: {lg['name']}", "name_en": f"{tr('mid.table')}: {lg['name']}", "table": mid["table"],
+        x = {"code": "league", "league": mid["lid"], "league_country": lg["country"],
+             "name_ru": f"{tr('mid.table')}: {lg['name']}", "name_en": f"{tr('mid.table')}: {lg['name']}", "table": mid["table"],
              "destinations": mid.get("destinations"), "provisional": True,
              "result": {"rank": mid["rank"], "n": mid["n"], "pts": next(r[6] for r in mid["table"] if r[0] == cid)}}
-        left += '<div class="blk">' + league_table_html(x, d, cid).replace("<details", "<details open", 1) + "</div>"
+        left += '<div class="blk">' + league_table_html(x, d, cid, x).replace("<details", "<details open", 1) + "</div>"
         body = f'<div class="m-top">{top}</div><div class="m-bot"><div class="s-l">{left}</div><div class="s-r">{right}</div></div>'
         footer = ""
         if not mid["fired"]:
@@ -814,8 +821,8 @@ class CoachScreens:
     def v_creport(self):
         rec = self.ctx["rec"]
         key = f"c:{len(self.career.coach['seasons']) - 1}"
-        return self.screen(esc(tr("creport.title", s=rec["season"])), self.diary_btn(key) + coach_season_html(self.career, self.d, rec),
-                           btn(esc(tr("report.continue")), "creport_done", kind="primary"))
+        return self.screen(esc(tr("creport.title", s=rec["season"])), coach_season_html(self.career, self.d, rec),
+                           btn(esc(tr("report.continue")), "creport_done", kind="primary"), left=BRAND, right=self.diary_btn(key))
 
     def a_creport_done(self, _):
         st = self.career.status

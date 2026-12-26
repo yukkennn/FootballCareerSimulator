@@ -237,6 +237,8 @@ class Career:
         p.grow(rng, share, score / 100.0, perf, inj_hit, rec["rating"], p_start)
         p.age += 1
         rec["ovr_end"] = p.ovr()
+        # Не подменяем показатели прошлых сезонов текущими при просмотре истории.
+        rec["attrs_start"], rec["attrs_end"] = list(attrs), list(p.attrs())
         changed = w.advance(res)
         stars_mod.evolve(self.stars, w, rng)
         if changed.get(cid):

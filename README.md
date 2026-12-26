@@ -109,7 +109,11 @@ England, Spain, Italy, Germany and France have multiple playable divisions. Thei
 
 ## Season reports and competitions
 
-Player and coach reports show the winners of the main tournaments at a glance. Open **All winners** for the other competitions, including the top five domestic leagues. Club crests identify teams in standings, cup ties and award tables. Flags identify national teams and domestic competitions, and federation labels identify international competitions.
+The **Overview** tab shows club results and the Ballon d’Or podium for players. Coaches see the board's verdict and the league leaders, with their own team always included. **Tables** opens the full standings and cup ties. **Awards** includes the voting details. **World** shows major tournament winners and league champions. Expand **All winners** for the remaining competitions.
+
+In a player career, **Stats** compares six attributes at the start and end of each season, with a separate set for goalkeepers. Earlier saves have no attribute history for seasons already played. **National team** separates your appearances from the team's results. The two match counts show your appearances and the total number of games the team played.
+
+Club crests, competition logos and national flags appear next to the corresponding names. Domestic cups without a logo use their country's flag. Cyrillic names in the reports are displayed in Latin letters in both languages. Saves preserve the original spelling.
 
 League fixtures are split across the two halves of the season. A club's match history stays with the season it played, including after promotion or relegation. Super cups use the previous season's results and the format of the country. For example, Spain, Italy and Türkiye have four entrants, Colombia plays over two legs, and the UEFA Super Cup pairs the Champions League and Europa League holders.
 
@@ -174,7 +178,7 @@ summary: https://creativecommons.org/licenses/by-nc/4.0/
 - **You must** credit the author (yukkennn), link to this repository and the license, and indicate what you changed.
 - **You may not** use the project for commercial purposes: selling it, charging for access, or earning money from ads.
 
-**Third-party data is not covered by this license.** Club and player ratings (EA SPORTS FC), club crests, the names of
+**Third-party data is not covered by this license.** Club and player ratings (EA SPORTS FC), club crests, competition logos, the names of
 clubs and competitions and the names of real footballers belong to their respective owners and are used in a non-commercial fan game.
 Country flags come from flag-icons (MIT License, https://github.com/lipis/flag-icons).
 More about the sources: [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
@@ -290,7 +294,11 @@ macOS / Linux: `./run.sh`.
 
 ## Итоги сезона и турниры
 
-В карьере игрока и тренера победители главных турниров видны сразу. Разверните **«Все победители»**, чтобы посмотреть остальные результаты, в том числе чемпионов пяти ведущих европейских лиг. Эмблемы клубов видны в таблицах лиг, кубковых матчах и списках номинантов. Рядом со сборными и внутренними турнирами стоят флаги стран, рядом с международными турнирами — названия федераций.
+На вкладке **«Обзор»** игрок видит результаты клуба и тройку лидеров «Золотого мяча». Тренер видит решение руководства и верхнюю часть таблицы лиги. Строка его команды видна при любом месте. В **«Таблицах»** доступны все места в лиге и матчи кубков, в **«Наградах»** — подробности голосования. В разделе **«Мир»** собраны победители главных турниров и чемпионы лиг. Чтобы посмотреть остальные турниры, разверните **«Все победители»**.
+
+В карьере игрока **«Статистика»** показывает шесть характеристик в начале и конце сезона. Для вратарей набор характеристик отдельный. За сезоны, сыгранные до обновления, в сохранении нет этих данных. На вкладке **«Сборная»** личная статистика отделена от результатов команды. Например, «4 / 6» означает, что вы вышли на поле в четырёх из шести матчей сборной.
+
+Рядом с названиями видны эмблемы клубов и соревнований, рядом со странами — флаги. Если эмблемы национального кубка нет, показывается флаг страны. Имена на кириллице в сводках отображаются латиницей на обоих языках. В сохранениях остаётся исходное написание.
 
 Матчи чемпионата распределены между двумя половинами сезона. История матчей сохраняется и после повышения или вылета клуба. Состав участников суперкубков определяется по итогам прошлого сезона, а формат зависит от страны. Например, в Испании, Италии и Турции участвуют четыре клуба, в Колумбии играют два матча, а за Суперкубок УЕФА встречаются победители Лиги чемпионов и Лиги Европы.
 
@@ -420,7 +428,7 @@ macOS / Linux: `./run.sh`.
 - **Обязательно** указывать автора (yukkennn), давать ссылку на этот репозиторий и лицензию и отмечать, что вы изменили.
 - **Нельзя** использовать проект в коммерческих целях: продавать, брать плату за доступ, зарабатывать на рекламе.
 
-**Чужие данные под эту лицензию не попадают.** Рейтинги клубов и игроков (EA SPORTS FC), эмблемы клубов, названия
+**Чужие данные под эту лицензию не попадают.** Рейтинги клубов и игроков (EA SPORTS FC), эмблемы клубов и соревнований, названия
 клубов, турниров и имена реальных футболистов принадлежат их правообладателям и используются в некоммерческой фанатской игре.
 Флаги стран взяты из flag-icons (лицензия MIT, https://github.com/lipis/flag-icons).
 Подробнее об источниках: [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).

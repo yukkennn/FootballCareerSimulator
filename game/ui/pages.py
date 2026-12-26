@@ -12,13 +12,14 @@ from ..career import market_value
 from ..coach import COACH_START_MIN, COACH_START_MAX, COACH_START_DEFAULT
 from ..positions import POSITIONS, OUT_ATTRS, TYPICAL_HEIGHT, HEIGHT_MIN, HEIGHT_MAX, LEFT_SIDE, RIGHT_SIDE
 from ..stars import gen_name
-from ..names import NAME_MAX_LENGTH, name_error
+from ..names import NAME_MAX_LENGTH, name_error, report_name
 from .. import stars as stars_mod
 from ..text import (money, trophy_name, stage, stars_text, event_text, short_trophy, intl_line, lang_name, club_result, nat_comp_name,
-                    nat_result, group_line, award_name, season_award_names, score_text, chronicle_text, season_winner_names,
+                    nat_result, award_name, season_award_names, score_text, chronicle_text, season_winner_names,
                     FEATURED_WINNERS, qualification_text, award_breakdown_lines, ranking_rows, league_labels,
                     action_text, country_ballots, voting_rules)
-from ..paths import ROOT
+from ..season_view import league_title, national_rows, national_status, outcome, table_preview
+from .season import badge, banner, flag, image, report_tabs, skills
 from . import theme
 from ..icons import qicon
 from .widgets import PlayerCard, OvrChart, ClubCard, logo_label, club_pixmap, flag_icon
@@ -345,7 +346,7 @@ class CareerPage(QWidget):
         if c.parent_id: sub += "   " + tr("career.loan", club=d.clubs[c.parent_id]["name"])
         self.h_sub.setText(sub)
         val = money(market_value(pl.ovr(), pl.age, pl.pot))
-        self.h_right.setText(f"{pl.name}  ·  {tr('career.age', n=pl.age)}  ·  {tr('career.contract', n=c.contract_left)}\n{tr('career.value', v=val)}")
+        self.h_right.setText(f"{report_name(pl.name)}  ·  {tr('career.age', n=pl.age)}  ·  {tr('career.contract', n=c.contract_left)}\n{tr('career.value', v=val)}")
         self.card.set_player(pl, d.country_name(c.nat, i18n.LANG))
         pts = [(s["age"], s["ovr"]) for s in c.seasons] + [(pl.age, pl.ovr())]
         self.chart.set_points(pts, tr("chart.title"))
@@ -401,7 +402,7 @@ def _report_table(rows, margin="6px 8px"):
     return f"<table width='100%' style='margin:{margin};' cellspacing='0'>" + "".join(rows) + "</table>"
 
 # ---------- полные таблицы турниров в отчёте ----------
-MY_ROW_BG = "#3a3218"                    # строка своей команды
+MY_ROW_BG = "#20423d"                    # строка своей команды
 def _td(v, align="center", color=None, bold=False, bg=None, width=None):
     st = f"padding:3px 6px; text-align:{align};" + (f" color:{color};" if color else "") + (" font-weight:700;" if bold else "")
     return f"<td style='{st}'" + (f" bgcolor='{bg}'" if bg else "") + (f" width='{width}'" if width else "") + f">{v}</td>"
@@ -421,7 +422,7 @@ def _club_name(d, cid):
     return (f"<img src='data:image/png;base64,{encoded}' width='{pixmap.width()}' height='{pixmap.height()}'>"
             f"&nbsp; {escape(c['name'])}")
 
-def league_table_html(x, d, me):
+def league_table_html(x, d, me, season=None, preview=False):
     """Полная таблица лиги (или молодёжной лиги): место, клуб, И, В, Н, П, мячи, разница, очки; своя команда выделена."""
     t = x.get("table")
     if not t:
@@ -430,7 +431,11 @@ def league_table_html(x, d, me):
                    enumerate(["#", tr("col.club"), tr("tbl.p"), tr("tbl.w"), tr("tbl.d"), tr("tbl.l"), tr("tbl.goals"), "+/−", tr("tbl.pts")]))
     rows = [f"<tr>{head}</tr>"]
     destinations = x.get("destinations") or {}
-    for i, (cid, w, dr, l, gf, ga, pts) in enumerate(t, 1):
+    visible = table_preview(t, me) if preview else t
+    for i, row in enumerate(t, 1):
+        if preview and row not in visible:
+            continue
+        cid, w, dr, l, gf, ga, pts = row
         mine = cid == me
         bg = MY_ROW_BG if mine else None
         col = theme.GOLD if mine else None
@@ -439,13 +444,14 @@ def league_table_html(x, d, me):
         for code, label in labels:
             name += f"<br><span style='color:{theme.LEAGUE_COLORS[code]}; font-size:12px'>{escape(label)}</span>"
         number = f"<span style='color:{theme.LEAGUE_COLORS[labels[0][0]]}'>▎</span>{i}" if labels else i
-        rows.append("<tr>" + _td(number, color=theme.GOLD if i == 1 else col, bold=mine, bg=bg) + _td(name, "left", col, mine, bg) +
+        rows.append("<tr>" + _td(number, color=theme.GOLD if i == 1 else col, bold=mine, bg=bg) + _td(name, "left", col, mine, bg, "37%") +
                     _td(w + dr + l, color=col, bg=bg) + _td(w, color=col, bg=bg) + _td(dr, color=col, bg=bg) + _td(l, color=col, bg=bg) +
                     _td(f"{gf}:{ga}", color=col, bg=bg) + _td(f"{gf - ga:+d}", color=col, bg=bg) + _td(pts, color=col, bold=True, bg=bg) + "</tr>")
     r = x["result"]
     cap = tr("tbl.league_caption", r=r["rank"], n=r["n"], pts=r["pts"])
     note = _caption(tr("tbl.provisional")) if destinations and x.get("provisional") else ""
-    return (f"<div style='margin:10px 10px 2px 10px; font-weight:700;'>{escape(lang_name(x))}</div>"
+    title = league_title(x, season, d, flag(d, (season or {}).get("league_country")))
+    return (f"<div style='margin:10px 10px 2px 10px; font-weight:700;'>{badge(x.get('code'), season, d)}{title}</div>"
             + note + f"<table width='100%' cellspacing='0' style='margin:0 8px;'>{''.join(rows)}</table>" + _caption(cap, theme.GOLD if r["rank"] == 1 else None))
 
 def _stage_table_html(x, d, me):
@@ -469,14 +475,21 @@ def _stage_table_html(x, d, me):
     legend = _caption(tr("tbl.lp_legend")) if lp else ""
     return f"<table width='100%' cellspacing='0' style='margin:0 8px;'>{''.join(rows)}</table>" + (_caption(cap) if cap else "") + legend
 
-def cup_path_html(x, d, me):
+def cup_path_html(x, d, me, season=None, sections=()):
     """Путь команды в кубке или еврокубке: таблица общего этапа / группы (если была) и все раунды на вылет с соперником и счётом."""
     r = x["result"]
     path = list(r.get("path") or [])
     if not path and r.get("vs"):                                       # суперкубок: один матч без записи раундов
         path = [{"stage": r.get("stage") if r.get("stage") != "W" else "F", "vs": r["vs"], "score": r.get("score"), "won": r.get("won", r.get("stage") == "W")}]
-    title = f"<div style='margin:10px 10px 2px 10px; font-weight:700;'>{escape(lang_name(x))}</div>"
-    body = _stage_table_html(x, d, me)
+    title = f"<div style='margin:10px 10px 2px 10px; font-weight:700;'>{badge(x['code'], season, d)}{escape(lang_name(x))}</div>"
+    if season and len(x.get("table") or []) > 8 and "lp_rank" in r:
+        key = f"phase:{season['year']}-{x['code']}"
+        caption = tr("tbl.lp_caption", r=r["lp_rank"], n=r["lp_n"], pts=r["lp_pts"])
+        body = _section_link(key, caption, sections)
+        if key in sections:
+            body += _stage_table_html(x, d, me)
+    else:
+        body = _stage_table_html(x, d, me)
     if path:
         head = "".join(_td(v, "left", theme.MUTED, True) for v in [tr("tbl.round"), tr("tbl.opponent"), tr("tbl.score"), ""])
         rows = [f"<tr>{head}</tr>"]
@@ -492,12 +505,12 @@ def cup_path_html(x, d, me):
     body += _caption(escape(club_result(x, d)), theme.GOLD if won else None)
     return title + body
 
-def details_html(c, d, s):
+def details_html(c, d, s, sections=()):
     """Полные таблицы сезона под сводкой: слева таблица лиги, справа путь в кубках и еврокубках."""
     comps = s.get("comps") or []
     me = s["club"]
-    lg = [league_table_html(x, d, me) for x in comps if x["code"] in ("league", "youth") and not x.get("senior")]
-    cups = [cup_path_html(x, d, me) for x in comps if x["code"] not in ("league", "youth") and (x["result"].get("path") or x["result"].get("vs") or x.get("table"))]
+    lg = [league_table_html(x, d, me, s) for x in comps if x["code"] in ("league", "youth") and not x.get("senior")]
+    cups = [cup_path_html(x, d, me, s, sections) for x in comps if x["code"] not in ("league", "youth") and (x["result"].get("path") or x["result"].get("vs") or x.get("table"))]
     lg, cups = [h for h in lg if h], [h for h in cups if h]
     if not lg and not cups:
         return ""
@@ -512,10 +525,10 @@ def award_breakdown_html(top, heading=True):
     return title + "".join(f"<div><b>{escape(label)}</b><br><span style='color:{theme.MUTED}; font-size:12px'>"
                            f"{'<br>'.join(map(escape, detail.splitlines()))}</span></div>" for label, detail in lines)
 
-def _section_link(key, title, sections):
+def _section_link(key, title, sections, prefix=""):
     marker = "▾" if key in sections else "▸"
     return (f"<div style='margin-top:5px;'><a style='color:{theme.ACCENT}' href='{key}'>"
-            f"{marker} {escape(title)}</a></div>")
+            f"{marker} {prefix}{escape(title)}</a></div>")
 
 def voting_html(b, d, sections):
     if not b.get("ballots"):
@@ -532,7 +545,7 @@ def voting_html(b, d, sections):
         rows = ["<tr>" + "".join(_td(x, "left" if i == 1 else "center", theme.MUTED) for i, x in enumerate(head)) + "</tr>"]
         for i, player in enumerate(b["top"], 1):
             col = theme.GOLD if player.get("me") else theme.TEXT
-            name = escape(player["name"]) + f"<br><span style='color:{theme.MUTED}; font-size:12px'>{escape(d.clubs[player['club']]['name'])}</span>"
+            name = escape(report_name(player["name"])) + f"<br><span style='color:{theme.MUTED}; font-size:12px'>{escape(d.clubs[player['club']]['name'])}</span>"
             cells = [i, name, *player["places"][:3], player["votes"]]
             rows.append("<tr>" + "".join(_td(v, "left" if j == 1 else "center", col, j == 5) for j, v in enumerate(cells)) + "</tr>")
         h.append(_report_table(rows))
@@ -540,10 +553,10 @@ def voting_html(b, d, sections):
     if jury in sections:
         for code, name, profile, choices in country_ballots(b, d):
             key = f"juror:{year}-{code}"
-            h.append(_section_link(key, f"{name} · {profile} · {choices[0][0]['name']}", sections))
+            h.append(_section_link(key, f"{name} · {profile} · {report_name(choices[0][0]['name'])}", sections, flag(d, code)))
             if key in sections:
                 for i, (player, points) in enumerate(choices, 1):
-                    h.append(f"<div style='margin-left:12px'>{i}. {escape(player['name'])} "
+                    h.append(f"<div style='margin-left:12px'>{i}. {escape(report_name(player['name']))} "
                              f"<span style='color:{theme.GOLD}'>+{points}</span></div>")
     return "".join(h)
 
@@ -551,25 +564,19 @@ def season_winners_html(s, d, expanded=False):
     rows = list(season_winner_names(s, d))
     if not rows:
         return ""
-    def flag(country):
-        icon = d.countries[country]["iso2"].lower()
-        url = QUrl.fromLocalFile(str(ROOT / "assets" / "flags" / f"{icon}.svg")).toString()
-        description = d.country_name(country, i18n.LANG)
-        return f"<img src='{escape(url)}' width='20' height='13' alt='{escape(description)}'>"
-
     def row(entry):
-        _, competition, winner, national, country, federation = entry
-        if country:
-            mark = flag(country)
-        else:
-            mark = (f"<span style='background-color:#27384f; color:#d5e6fa; font-size:10px; font-weight:700'>"
-                    f"&nbsp;{escape(federation)}&nbsp;</span>")
-        name = f"{flag(winner)}&nbsp; {escape(d.country_name(winner, i18n.LANG))}" if national else _club_name(d, winner)
+        code, competition, winner, national, country, federation = entry
+        mark = badge(code, s, d)
+        if code in d.leagues:
+            mark += flag(d, country) + escape(d.country_name(country, i18n.LANG)) + " · "
+        if not mark and federation:
+            mark = escape(federation)
+        name = flag(d, winner) + escape(d.country_name(winner, i18n.LANG)) if national else _club_name(d, winner)
         return _row([(f"{mark} &nbsp;{escape(competition)}", "left", None, False),
                      (name, "left", theme.NATIONAL if national else theme.GOLD, True)], ("62%", "38%"))
 
-    preview = [row(entry) for entry in rows if entry[0] in FEATURED_WINNERS]
-    remaining = [row(entry) for entry in rows if entry[0] not in FEATURED_WINNERS]
+    preview = [row(entry) for entry in rows if entry[0] in FEATURED_WINNERS or entry[0] in d.leagues]
+    remaining = [row(entry) for entry in rows if entry[0] not in FEATURED_WINNERS and entry[0] not in d.leagues]
     title = f"<div style='margin:10px 12px 2px 12px; font-weight:700;'>{tr('report.winners')}</div>"
     link = tr("report.fewer_winners" if expanded else "report.all_winners")
     toggle = (f"<div style='margin:4px 12px;'><a href='winners:{s['year']}' "
@@ -580,7 +587,7 @@ def season_winners_html(s, d, expanded=False):
         head = ["#", tr("report.nation"), "OVR", tr("report.fifa_score"), "+/−"]
         table = [_row([(cell, "left", theme.MUTED, False) for cell in head], widths)]
         for code, rank, name, ovr, points, delta in ranking_rows(s, d):
-            cells = [rank, flag(code) + " " + escape(name), ovr, points, delta]
+            cells = [rank, flag(d, code) + " " + escape(name), ovr, points, delta]
             table.append(_row([(cell, "left", None, False) for cell in cells], widths))
         ranking = f"<div style='margin:8px 12px'><b>{tr('report.fifa')}</b></div>" + _report_table(table)
     return title + (_report_table(preview, "2px 8px") if preview else "") + toggle + (
@@ -590,20 +597,33 @@ def club_qualification_html(s, d):
     text = qualification_text(s, d)
     return f"<div style='margin:4px 12px; color:{theme.GOLD}'>{escape(text)}</div>" if text else ""
 
-def set_season_report(view, render):
-    expanded = set()
-    view.setHtml(render(expanded))
+def national_html(c, d, s):
+    def nation(code):
+        return flag(d, code) + escape(d.country_name(code, i18n.LANG))
 
-    def toggle(url):
-        if url.scheme() not in ("winners", "score", "results", "jury", "juror"):
-            return
-        expanded.symmetric_difference_update({url.toString()})
-        scroll_bar = view.verticalScrollBar()
-        position = scroll_bar.value()
-        view.setHtml(render(expanded))
-        scroll_bar.setValue(position)
+    h = [f"<div style='margin:12px'><b>{nation(c.nat)}</b> · {national_status(s)}</div>"]
+    head = [tr("col.comp"), tr("season.played")]
+    if c.pos != "GK":
+        head += [tr("season.goals"), tr("season.assists")]
+    personal, results = [], []
+    for e, apps, result, group in national_rows(s, d, nation):
+        name = badge(e["code"], s, d) + escape(nat_comp_name(e, d))
+        if apps:
+            cells = [name, apps] + ([] if c.pos == "GK" else [e["goals"], e["assists"]])
+            personal.append("<tr>" + "".join(_td(v, "left") for v in cells) + "</tr>")
+        if result:
+            if group:
+                result += "<br>" + " · ".join(f"{i}. {nation(code)}" for i, code in enumerate(group, 1))
+            results.append("<tr>" + _td(name, "left", width="35%") + _td(result, "left") + "</tr>")
+    if personal:
+        intl = s["intl"]
+        h.append(_report_table(["<tr>" + "".join(_td(v, "left", theme.MUTED) for v in head) + "</tr>"] + personal))
+        h.append(_caption(tr("season.appearances")))
+        h.append(_caption(intl_line(intl["caps"], intl["goals"], intl["assists"]), theme.TEXT))
+    if results:
+        h.append(f"<div style='margin:12px'><b>{tr('season.results')}</b></div>" + _report_table(results))
+    return "".join(h)
 
-    view.anchorClicked.connect(toggle)
 
 class ReportPage(QWidget):
     done = Signal(); diary = Signal(str)
@@ -613,8 +633,15 @@ class ReportPage(QWidget):
         root = QVBoxLayout(self); root.setContentsMargins(32, 24, 32, 24); root.setSpacing(12)
         a, b = recs[0]["season"], recs[-1]["season"]
         root.addWidget(label(tr("report.title1", a=a) if a == b else tr("report.title", a=a, b=b), "title"))
-        view = QTextBrowser(); view.setOpenLinks(False); root.addWidget(view, 1)
-        set_season_report(view, lambda expanded: self._html(career, data, recs, reason, expanded))
+        tabs = ["home", "stats"]
+        if any(s.get("nat_comps") for s in recs):
+            tabs.append("nation")
+        if any(s.get("comps") for s in recs):
+            tabs.append("tables")
+        tabs.append("awards")
+        if any(s.get("winners") for s in recs):
+            tabs.append("world")
+        report_tabs(root, tabs, lambda tab, expanded: self._html(career, data, recs, reason, expanded, tab))
         row = QHBoxLayout()
         for s in recs:
             key = f"p:{next(i for i, x in enumerate(career.seasons) if x is s)}"
@@ -625,29 +652,73 @@ class ReportPage(QWidget):
         root.addLayout(row)
 
     @staticmethod
-    def season_html(c, d, s, expanded=False, sections=()):
+    def season_html(c, d, s, expanded=False, sections=(), tab="home"):
+        header = banner(c, d, s, _club_name(d, s["club"]))
+        if tab == "world":
+            return header + season_winners_html(s, d, expanded)
+        if tab == "tables":
+            return header + details_html(c, d, s, sections)
+        if tab == "nation":
+            return header + national_html(c, d, s)
+        if tab == "awards":
+            return header + ReportPage.honours_html(s, d, sections)
+        if tab == "stats":
+            return header + ReportPage.club_stats(c, d, s) + skills(c.pos, s)
+        h = [header]
+        if s["youth"]:
+            h.append(_caption(tr("report.youth_note")))
+        h.append("<table width='100%' cellspacing='8' cellpadding='12'><tr><td width='50%' valign='top' bgcolor='#202e38'>")
+        h.append(f"<b>{tr('season.club')}</b>")
+        rows = []
+        for x in s.get("comps") or []:
+            title = badge(x["code"], s, d) + league_title(x, s, d, flag(d, s.get("league_country")))
+            label, won = outcome(x)
+            rows.append(_row([(title, "left", None, True), (escape(label), "right", theme.GOLD if won else None, False)], ("66%", "34%")))
+        h.append(_report_table(rows))
+        h.append(club_qualification_html(s, d))
+        h.append("</td><td width='50%' valign='top' bgcolor='#202e38'>")
+        if b := s.get("ballon"):
+            h.append(image("report/ballon.png", 30, 30) + f"<b>{tr('bdo.title', y=b['year'])}</b>")
+            rows = []
+            for i, x in enumerate(b["top"][:3], 1):
+                name = flag(d, x.get("nat")) + escape(report_name(x["name"]))
+                rows.append(_row([(i, "left", theme.GOLD, True), (name, "left", None, True),
+                                  (_club_name(d, x["club"]), "left", None, False), (x.get("votes", ""), "right", theme.GOLD, True)],
+                                 ("8%", "40%", "39%", "13%")))
+            h.append(_report_table(rows))
+        else:
+            h.append(ReportPage.honours_html(s, d, sections))
+        h.append("</td></tr></table>")
+        if s.get("nat_comps"):
+            intl = s.get("intl") or {}
+            line = intl_line(intl["caps"], intl["goals"], intl["assists"]) if intl.get("caps") else national_status(s)
+            h.append(_caption(flag(d, c.nat) + escape(d.country_name(c.nat, i18n.LANG)) + " · " + escape(line)))
+        for e in s["events"]:
+            h.append(f"<div style='margin:3px 12px; color:#e59b5a'>• {event_text(e)}</div>")
+        if s.get("chronicle"):
+            h.append(f"<div style='margin:10px 12px 2px 12px; font-weight:700;'>{tr('chron.title')}</div>")
+            for e in s["chronicle"]:
+                h.append(f"<div style='margin:2px 12px; color:{theme.TEXT}'>▸ {escape(chronicle_text(e, d))}</div>")
+        return "".join(h)
+
+    @staticmethod
+    def club_stats(c, d, s):
         gk = c.pos == "GK"
         h = []
-        lg = f"{s['league_name']} ({d.country_name(s['league_country'], i18n.LANG)})"
-        h.append(f"<div style='margin-top:14px; padding:8px 12px; background:{theme.PANEL2}; border-radius:8px;'>")
-        h.append(f"<span style='font-size:17px; font-weight:700;'>{tr('report.season', s=s['season'])}</span>"
-                 f" &nbsp; <span style='color:{theme.MUTED}'>{tr('career.age', n=s['age'])} · {escape(s['club_name'])} "
-                 f"{tr('report.loan_tag') if s['loan'] else ''} · {escape(lg)}</span></div>")
-        if s["youth"]:
-            h.append(f"<div style='margin:6px 12px; color:{theme.MUTED}'>{tr('report.youth_note')}</div>")
         # --- таблица по турнирам: клуб
         head = _row([(x, "left" if i < 2 else "center", theme.MUTED, True) for i, x in
                      enumerate([tr("col.comp"), tr("col.result"), tr("col.g"), tr("col.csh") if gk else tr("col.go"), "" if gk else tr("col.a")])])
         rows = [head]
         for x in s.get("comps", []):
-            name = escape(lang_name(x)) + (f" <span style='color:{theme.MUTED}'>({tr('report.senior_tag')})</span>" if x.get("senior") else "")
+            name = badge(x["code"], s, d) + league_title(x, s, d, flag(d, s.get("league_country")))
+            if x.get("senior"):
+                name += f" <span style='color:{theme.MUTED}'>({tr('report.senior_tag')})</span>"
             res = escape(club_result(x, d))
             won = x["result"].get("stage") == "W" or (x["code"] in ("league", "youth") and x["result"].get("rank") == 1)
             rows.append(_row([(name, "left", None, False), (res, "left", theme.GOLD if won else None, False), (x["games"], "center", None, False),
                               (x["cs"] if gk else x["goals"], "center", None, False), ("" if gk else x["assists"], "center", None, False)]))
         rows.append(_row([(tr("report.club_total"), "left", None, True), ("", "left", None, False), (s["games"], "center", None, True),
                           (s["cs"] if gk else s["goals"], "center", None, True), ("" if gk else s["assists"], "center", None, True)]))
-        h.append("<table width='100%' cellspacing='0' cellpadding='0'><tr><td width='60%' valign='top'>")    # левая колонка: клуб и сборная
         h.append(_report_table(rows))
         extra = [tr("report.ovr", a=s["ovr"], b=s["ovr_end"])]
         if s.get("rating"):
@@ -656,32 +727,11 @@ class ReportPage(QWidget):
         if stats := s.get("actions"):
             h.append(f"<div style='margin:4px 12px'><b>{tr('actions.title')}</b><br>"
                      f"{tr('actions.games', **stats)}<br>{escape(action_text(c.pos, stats))}</div>")
-        h.append(club_qualification_html(s, d))
-        # --- сборная
-        if s.get("nat_comps"):
-            intl = s["intl"] or {}
-            h.append(f"<div style='margin:10px 12px 2px 12px; font-weight:700;'>{tr('report.nat_title', c=d.country_name(c.nat, i18n.LANG))}"
-                     f" <span style='font-weight:400; color:{theme.MUTED}'>· {tr('report.nat_called') if intl.get('called') else tr('report.nat_not_called')}</span></div>")
-            nrows = [head]
-            for e in s["nat_comps"]:
-                if e["kind"] == "friendly" and not e["games"]:
-                    continue
-                res = nat_result(e, d)
-                won = (e["kind"] == "final" and e["info"].get("stage") == "W") or (e["kind"] == "unl" and (
-                    (e["info"].get("finals") or {}).get("stage") == "W" or (e["info"].get("move") or {}).get("dir") == "up"))
-                gl = group_line(e, d)
-                res_html = escape(res) + (f"<br><span style='color:{theme.MUTED}; font-size:12px'>{escape(gl)}</span>" if gl else "")
-                called = intl.get("called")
-                nrows.append(_row([(escape(nat_comp_name(e, d)), "left", None, False), (res_html, "left", theme.GOLD if won else None, False),
-                                   (e["games"] if called else "—", "center", None, False),
-                                   ("" if gk else (e["goals"] if called else ""), "center", None, False),
-                                   ("" if gk else (e["assists"] if called else ""), "center", None, False)]))
-            if len(nrows) > 1:
-                h.append(_report_table(nrows, "2px 8px"))
-            if intl.get("called"):
-                h.append(f"<div style='margin:2px 12px;'>{intl_line(intl['caps'], intl['goals'], intl['assists'])}</div>")
-        # --- правая колонка: трофеи, награды, Золотой мяч, события
-        h.append("</td><td width='40%' valign='top'>")
+        return "".join(h)
+
+    @staticmethod
+    def honours_html(s, d, sections):
+        h = []
         h.append(f"<div style='margin:8px 12px 2px 12px; font-weight:700;'>{tr('report.honours')}</div>")
         for t in s["trophies"]:
             h.append(f"<div style='margin:3px 12px; color:{theme.NATIONAL if t['cat'] == 'national' else theme.GOLD}'>◆ {escape(trophy_name(t))}</div>")
@@ -691,23 +741,12 @@ class ReportPage(QWidget):
             h.append(f"<div style='margin:3px 12px; color:{theme.AWARD}'>★ {escape(a)}</div>")
         if s.get("ballon"):
             h.append(ReportPage.ballon_html(s["ballon"], d, sections))
-        h.append(season_winners_html(s, d, expanded))
-        for e in s["events"]:
-            h.append(f"<div style='margin:3px 12px; color:#e59b5a'>• {event_text(e)}</div>")
-        if s.get("chronicle"):
-            h.append(f"<div style='margin:10px 12px 2px 12px; font-weight:700;'>{tr('chron.title')}</div>")
-            for e in s["chronicle"]:
-                h.append(f"<div style='margin:2px 12px; color:{theme.TEXT}'>▸ {escape(chronicle_text(e, d))}</div>")
-        h.append("</td></tr></table>")
-        h.append(details_html(c, d, s))
         return "".join(h)
 
     @staticmethod
     def ballon_html(b, d, sections=()):
         """Плашка Золотого мяча: победитель и тройка; ваше место; кто впереди, если вы во второй или третий."""
         coach = b.get("coach")                     # карьера тренера: «me» - игрок вашего клуба
-        def who(x):
-            return x["name"] if coach else tr("bdo.you") if x.get("me") else x["name"]
         sm = lambda v, a="left", c=None, bold=False: (f"<td style='padding:2px 6px; text-align:{a};" + (f" color:{c};" if c else "") +
                                                       (" font-weight:700;" if bold else "") + f"'>{v}</td>")
         head = "".join(sm(x, "left" if i < 3 else "center", theme.MUTED) for i, x in
@@ -720,9 +759,9 @@ class ReportPage(QWidget):
             if i > (10 if coach else 5) and not me:    # топ-5 и ваша строка, если вы в первой десятке (тренеру - десятка)
                 continue
             col = theme.GOLD if me else (theme.TEXT if i <= 3 else None)
-            country = escape(d.country_name(x["nat"], i18n.LANG))
+            country = flag(d, x["nat"]) + escape(d.country_name(x["nat"], i18n.LANG))
             club = _club_name(d, x["club"]) + " · " if x["club"] in d.clubs else ""
-            name = (f"<b>{escape(who(x))}</b>" if i <= 3 or me else escape(who(x))) + \
+            name = (f"<b>{escape(report_name(x['name']))}</b>" if i <= 3 or me else escape(report_name(x['name']))) + \
                    f"<br><span style='color:{theme.MUTED}; font-size:12px'>{club}{country}</span>"
             rows.append("<tr>" + sm(i, "left", col, i <= 3) + sm(name, "left", col) + sm(f"<b>{x['pos']}</b><br><span style='color:{theme.MUTED}; font-size:12px'>"
                         f"{escape(tr('pos.' + x['pos']))}</span>", "left", col) + sm(x["goals"], "center", col) + sm(x["assists"], "center", col)
@@ -731,7 +770,7 @@ class ReportPage(QWidget):
         r = b.get("rank")
         if coach:
             mine = b.get("mine") or []
-            names = ", ".join(f"{x['name']} ({i})" for i, x in mine)
+            names = ", ".join(f"{report_name(x['name'])} ({i})" for i, x in mine)
             foot = (f"<div>{escape(tr('bdo.coach_mine', names=names))}</div>" if mine
                     else f"<div style='color:{theme.MUTED}'>{tr('bdo.coach_none')}</div>")
         elif r == 1:
@@ -739,20 +778,20 @@ class ReportPage(QWidget):
         elif r:
             foot = f"<div>{tr('bdo.place', r=r)}</div>"
             if b.get("ahead"):
-                foot += f"<div style='color:{theme.MUTED}'>{tr('bdo.ahead', names=', '.join(escape(x['name']) for x in b['ahead']))}</div>"
+                foot += f"<div style='color:{theme.MUTED}'>{tr('bdo.ahead', names=', '.join(escape(report_name(x['name'])) for x in b['ahead']))}</div>"
         else:
             foot = f"<div style='color:{theme.MUTED}'>{tr('bdo.not_nominated')}</div>"
-        return (f"<table width='100%' cellspacing='0' cellpadding='10' style='margin:8px 4px 8px 12px;' bgcolor='#2a2516' border='1' "
-                f"bordercolor='#6b5a24'><tr><td><div style='color:{theme.GOLD}; font-weight:700; margin-bottom:4px'>"
-                f"{tr('bdo.title', y=b['year'])}</div>" + "".join(rows) + foot
+        return (f"<table width='100%' cellspacing='0' cellpadding='10' style='margin:8px 4px 8px 12px;' bgcolor='#202e38' border='1' "
+                f"bordercolor='#33444f'><tr><td><div style='color:{theme.GOLD}; font-weight:700; margin-bottom:4px'>"
+                f"{image('report/ballon.png', 30, 30)}{tr('bdo.title', y=b['year'])}</div>" + "".join(rows) + foot
                 + voting_html(b, d, sections) + "</td></tr></table>")
 
-    def _html(self, c, d, recs, reason, expanded):
+    def _html(self, c, d, recs, reason, expanded, tab):
         G, A, Ast, CS = 0, 0, 0, 0
         h = [f"<body style='color:{theme.TEXT}; font-size:14px;'>"]
         for s in recs:
             G += s["games"]; A += s["goals"]; Ast += s["assists"]; CS += s["cs"]
-            h.append(self.season_html(c, d, s, f"winners:{s['year']}" in expanded, expanded))
+            h.append(self.season_html(c, d, s, f"winners:{s['year']}" in expanded, expanded, tab))
         if len(recs) > 1:
             tot = tr("report.stats_gk", g=G, c=CS) if c.pos == "GK" else tr("report.stats", g=G, a=A, s=Ast)
             h.append(f"<div style='margin-top:18px; padding:10px 12px; background:{theme.PANEL2}; border-radius:8px;'><b>{tr('report.total')}:</b> {tot}</div>")
@@ -1015,7 +1054,7 @@ def club_stint_text(x, d):
 def end_sub(c, d):
     """«Имя завершил карьеру в N лет»; если был тренером - и возраст завершения тренерской карьеры."""
     if c.coach_only:
-        return tr("end.sub_coach_only", name=c.name, age=c.player_retire_age, cage=c.player.age)
+        return tr("end.sub_coach_only", name=report_name(c.name), age=c.player_retire_age, cage=c.player.age)
     if c.coach and c.coach.get("seasons"):
-        return tr("end.sub_coach", name=c.name, age=c.player_retire_age, cage=c.player.age)
-    return tr("end.sub_young", name=c.name, age=c.player_retire_age)
+        return tr("end.sub_coach", name=report_name(c.name), age=c.player_retire_age, cage=c.player.age)
+    return tr("end.sub_young", name=report_name(c.name), age=c.player_retire_age)

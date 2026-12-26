@@ -15,7 +15,9 @@ from . import theme
 from ..icons import qicon
 from .widgets import ClubCard, logo_label, flag_icon, flag_label, PitchWidget
 from .pages import (label, panel, scroll, SortTable, cell, details_html, league_table_html, season_winners_html,
-                    set_season_report, award_breakdown_html, club_qualification_html)
+                    _club_name, award_breakdown_html, club_qualification_html)
+from .season import banner, flag, report_tabs
+from ..names import report_name
 
 def kind_text(kind):
     return tr("kind." + kind)
@@ -119,7 +121,7 @@ class CoachPage(QWidget):
         col.addWidget(label(tr("coach.header_sub", league=lg["name"], country=d.country_name(lg["country"], i18n.LANG),
                                stars=stars_text(w.stars(cid)), ovr=round(w.team_ovr(cid))), "muted"))
         hl.addLayout(col, 1)
-        hl.addWidget(flag_label(c.nat, d)); hl.addWidget(label(f"{c.name}  ·  {tr('career.age', n=c.player.age)}", "gold"))
+        hl.addWidget(flag_label(c.nat, d)); hl.addWidget(label(f"{report_name(c.name)}  ·  {tr('career.age', n=c.player.age)}", "gold"))
         root.addWidget(head)
         body = QHBoxLayout(); body.setSpacing(14); root.addLayout(body, 1)
         # --- слева: тренер, руководство, тактика, рекорды
@@ -272,11 +274,12 @@ class MidSeasonPage(QWidget):
         if not mid["fired"]:                                  # основу на вторую половину можно поменять вручную
             mid_row.addWidget(self.lineup_host); self._fill_lineup()
         lg = d.leagues[mid["lid"]]
-        x = {"name_ru": f"{tr('mid.table')}: {lg['name']}", "name_en": f"{tr('mid.table')}: {lg['name']}", "table": mid["table"],
+        x = {"code": "league", "league": mid["lid"], "league_country": lg["country"],
+             "name_ru": f"{tr('mid.table')}: {lg['name']}", "name_en": f"{tr('mid.table')}: {lg['name']}", "table": mid["table"],
              "destinations": mid.get("destinations"), "provisional": True,
              "result": {"rank": mid["rank"], "n": mid["n"], "pts": next(r[6] for r in mid["table"] if r[0] == cid)}}
         ev_html = squad_events_html(mid.get("squad_events") or [], c) if not mid["fired"] else ""
-        view.setHtml(f"<body style='color:{theme.TEXT}; font-size:14px;'>{ev_html}{league_table_html(x, d, cid)}</body>")
+        view.setHtml(f"<body style='color:{theme.TEXT}; font-size:14px;'>{ev_html}{league_table_html(x, d, cid, x)}</body>")
         row = QHBoxLayout()
         if not mid["fired"]:
             wb = QPushButton(tr("tw.winter_btn")); wb.clicked.connect(lambda: self.winter.emit(self.tactic.value())); row.addWidget(wb)
@@ -311,9 +314,9 @@ def squad_events_html(events, c):
         if not es:
             continue
         if k == "injury":
-            names = ", ".join(f"{e['name']} ({e['pos']}, {tr('inj.out', t=inj_text(e['halves']))})" for e in es)
+            names = ", ".join(f"{report_name(e['name'])} ({e['pos']}, {tr('inj.out', t=inj_text(e['halves']))})" for e in es)
         else:
-            names = ", ".join(f"{e['name']} ({e['pos']}, {e['ovr']:.0f})" for e in es)
+            names = ", ".join(f"{report_name(e['name'])} ({e['pos']}, {e['ovr']:.0f})" for e in es)
         out.append(f"<div style='margin:3px 12px; color:{style[k]}'>• {tr('sqev.' + k)}: {escape(names)}</div>")
     return "".join(out)
 
@@ -329,7 +332,7 @@ def best_coach_html(r, d):
         nation = x.get("national_team")
         team = d.country_name(nation, i18n.LANG) if nation else d.clubs.get(x["club"], {}).get("name", "")
         h.append(f"<tr><td style='color:{theme.MUTED}'>{i}.</td><td style='color:{col}; font-weight:{700 if x['me'] else 400}'>"
-                 f"{escape(x['name'])}</td><td style='color:{theme.MUTED}'>{escape(team)}</td><td align='right'>{x['pts']:.1f}</td></tr>")
+                 f"{flag(d, x.get('nat'))}{escape(report_name(x['name']))}</td><td style='color:{theme.MUTED}'>{flag(d, nation)}{escape(team)}</td><td align='right'>{x['pts']:.1f}</td></tr>")
     h.append("</table>")
     if bc.get("rank") and bc["rank"] > 5:
         h.append(f"<div style='margin:2px 12px; color:{theme.MUTED}'>{tr('bc.my_rank', r=bc['rank'])}</div>")
@@ -339,19 +342,19 @@ def best_coach_html(r, d):
 def deal_text(m):
     f = money(m["fee"])
     if m["t"] == "buy":
-        return tr("deal.buy", n=m["name"], o=f"{m['ovr']:.0f}", f=f)
+        return tr("deal.buy", n=report_name(m["name"]), o=f"{m['ovr']:.0f}", f=f)
     if m["t"] == "loan_in":
-        return tr("deal.loan_in", n=m["name"], o=f"{m['ovr']:.0f}", f=f)
+        return tr("deal.loan_in", n=report_name(m["name"]), o=f"{m['ovr']:.0f}", f=f)
     if m["t"] == "loan_out":
-        return tr("deal.loan_out", n=m["name"], o=f"{m['ovr']:.0f}", f=f if m["fee"] > 0 else tr("deal.no_fee"))
+        return tr("deal.loan_out", n=report_name(m["name"]), o=f"{m['ovr']:.0f}", f=f if m["fee"] > 0 else tr("deal.no_fee"))
     if m["t"] == "scout":
-        return tr("deal.scout", n=m["name"], f=f)
+        return tr("deal.scout", n=report_name(m["name"]), f=f)
     if m["t"] == "sell":
-        return tr("deal.sell", n=m["name"], o=f"{m['ovr']:.0f}", f=f) if m.get("name") else tr("deal.sell_generic", f=f)
+        return tr("deal.sell", n=report_name(m["name"]), o=f"{m['ovr']:.0f}", f=f) if m.get("name") else tr("deal.sell_generic", f=f)
     if m["t"] == "talent":
-        return tr("deal.talent", n=m["name"], f=f)
+        return tr("deal.talent", n=report_name(m["name"]), f=f)
     if m["t"] in ("recall", "loan_back"):
-        return tr("deal." + m["t"], n=m["name"], o=f"{m['ovr']:.0f}", f=f)
+        return tr("deal." + m["t"], n=report_name(m["name"]), o=f"{m['ovr']:.0f}", f=f)
     return tr("deal.academy", f=f)
 
 def _item(text, align=Qt.AlignLeft, color=None, bold=False, tip=None, bg=None):
@@ -924,15 +927,30 @@ def board_reason_text(key, r):
         return tr("board.cup", c=short_trophy(code), s=stage(st))
     return key
 
-def coach_season_html(c, d, r, expanded=False, sections=()):
-    h = [f"<body style='color:{theme.TEXT}; font-size:14px;'>"]
-    lg = f"{r['league_name']} ({d.country_name(r['league_country'], i18n.LANG)})"
-    h.append(f"<div style='margin-top:6px; padding:8px 12px; background:{theme.PANEL2}; border-radius:8px;'>"
-             f"<span style='font-size:17px; font-weight:700;'>{escape(r['club_name'])}</span> &nbsp; "
-             f"<span style='color:{theme.MUTED}'>{escape(lg)} · {tr('career.age', n=r['age'])} · {tr('coach.project.' + r['project'])}</span></div>")
+def coach_season_html(c, d, r, expanded=False, sections=(), tab="home"):
+    header = banner(c, d, r, _club_name(d, r["club"]), coach=True)
+    if tab == "tables":
+        part = details_html(c, d, r, sections)
+    elif tab == "world":
+        part = season_winners_html(r, d, expanded)
+    elif tab == "awards":
+        from .pages import ReportPage
+        part = best_coach_html(r, d)
+        if r.get("ballon"):
+            part += ReportPage.ballon_html(r["ballon"], d, sections)
+    elif tab == "team":
+        part = f"<div style='margin:12px'><b>{tr('sqev.title')}</b></div>" + squad_events_html(r["squad_events"], c)
+    elif tab == "board":
+        part = coach_board(r)
+    else:
+        part = coach_overview(r, d)
+    return f"<body style='color:{theme.TEXT}; font-size:14px;'>{header}{part}</body>"
+
+
+def coach_overview(r, d):
+    h = []
     diff = r["target"] - r["rank"]
     col = theme.ACCENT if diff > 0 else theme.RED if diff < -1 else theme.TEXT
-    h.append("<table width='100%' cellspacing='0' cellpadding='0'><tr><td width='55%' valign='top'>")
     h.append(f"<div style='margin:10px 12px 4px 12px; font-size:15px; color:{col}; font-weight:700'>"
              f"{tr('creport.place', r=r['rank'], n=r['n'], t=kind_text(r['kind']), e=r['target'])}</div>")
     tac = [t for t in (r.get("tactics") or []) if t]
@@ -950,23 +968,19 @@ def coach_season_html(c, d, r, expanded=False, sections=()):
     for e in r.get("events", []):
         h.append(f"<div style='margin:3px 12px; color:#e59b5a'>• {tr('event.' + e['t'])}</div>")
     h.append(club_qualification_html(r, d))
-    fin = r.get("fin")
-    if fin:
-        h.append(f"<div style='margin:8px 12px 2px 12px; color:{theme.MUTED}'>"
-                 f"{tr('creport.fin', s=eur(fin['spent']), i=eur(fin['income']), b=eur(fin['budget']), p=eur(fin.get('prize', 0.0)))}</div>")
-    for m in r.get("moves", []):
-        h.append(f"<div style='margin:1px 12px; color:{theme.MUTED}; font-size:13px'>• {escape(deal_text(m))}</div>")
-    sq = squad_events_html(r.get("squad_events") or [], c)
-    if sq:
-        h.append(f"<div style='margin:8px 12px 2px 12px; font-weight:700'>{tr('sqev.title')}</div>{sq}")
-    h.append(best_coach_html(r, d))
-    if r.get("ballon"):
-        from .pages import ReportPage
-        h.append(ReportPage.ballon_html(r["ballon"], d, sections))
-    h.append(season_winners_html(r, d, expanded))
+    league = next((x for x in r["comps"] if x["code"] == "league"), None)
+    if league:
+        h.append(league_table_html(league, d, r["club"], r, preview=True))
+    v = r.get("verdict")
+    msg = tr("creport." + v) if v else tr("creport.continue_warn" if r["anger_after"] >= 60 else "creport.continue_ok")
+    h.append(f"<div style='margin:12px'><b>{tr('creport.board')}</b> · {escape(msg)}</div>")
+    return "".join(h)
+
+
+def coach_board(r):
+    h = []
     # --- руководство
     a, b = r["anger_before"], r["anger_after"]
-    h.append("</td><td width='45%' valign='top'>")
     h.append(f"<table width='100%' cellspacing='0' cellpadding='10' style='margin:8px 4px 8px 12px;' bgcolor='{theme.PANEL2}'><tr><td>"
              f"<div style='font-weight:700; margin-bottom:4px'>{tr('creport.board')}</div>"
              f"<div style='font-size:16px; color:{anger_color(b)}; font-weight:700'>{tr('creport.anger', a=f'{a:.0f}', b=f'{b:.0f}')}</div>")
@@ -984,9 +998,12 @@ def coach_season_html(c, d, r, expanded=False, sections=()):
     msg = tr("creport.fired_mid") if v == "fired_mid" else tr("creport." + v) if v else tr("creport.continue_warn" if b >= 60 else "creport.continue_ok")
     mc = theme.RED if (v or "").startswith("fired") or (not v and b >= 60) else theme.ACCENT if not v else theme.GOLD
     h.append(f"<div style='margin-top:8px; color:{mc}; font-weight:700'>{msg}</div></td></tr></table>")
-    h.append("</td></tr></table>")
-    h.append(details_html(c, d, r))                                  # таблица лиги и путь в кубках
-    h.append("</body>")
+    fin = r.get("fin")
+    if fin:
+        h.append(f"<div style='margin:8px 12px 2px 12px; color:{theme.MUTED}'>"
+                 f"{tr('creport.fin', s=eur(fin['spent']), i=eur(fin['income']), b=eur(fin['budget']), p=eur(fin.get('prize', 0.0)))}</div>")
+    for m in r.get("moves", []):
+        h.append(f"<div style='margin:1px 12px; color:{theme.MUTED}; font-size:13px'>• {escape(deal_text(m))}</div>")
     return "".join(h)
 
 class CoachReportPage(QWidget):
@@ -996,8 +1013,14 @@ class CoachReportPage(QWidget):
         super().__init__(); self.setObjectName("page")
         root = QVBoxLayout(self); root.setContentsMargins(32, 24, 32, 24); root.setSpacing(12)
         root.addWidget(label(tr("creport.title", s=rec["season"]), "title"))
-        view = QTextBrowser(); view.setOpenLinks(False); root.addWidget(view, 1)
-        set_season_report(view, lambda expanded: coach_season_html(career, data, rec, f"winners:{rec['year']}" in expanded, expanded))
+        tabs = ["home", "tables", "board"]
+        if rec.get("squad_events"):
+            tabs.append("team")
+        tabs.append("awards")
+        if rec.get("winners"):
+            tabs.append("world")
+        report_tabs(root, tabs, lambda tab, expanded: coach_season_html(
+            career, data, rec, f"winners:{rec['year']}" in expanded, expanded, tab), coach=True)
         row = QHBoxLayout()
         key = f"c:{len(career.coach['seasons']) - 1}"
         dz = QPushButton(f"{tr('web.diary_btn')} {rec['season']}"); dz.setIcon(qicon("book", theme.TEXT)); dz.clicked.connect(lambda: self.diary.emit(key)); row.addWidget(dz)

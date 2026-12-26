@@ -36,6 +36,8 @@ def main():
             z.write(p, rel.as_posix())
     shutil.copytree(ROOT / "assets" / "logos", OUT / "assets" / "logos")
     shutil.copytree(ROOT / "assets" / "flags", OUT / "assets" / "flags")
+    shutil.copytree(ROOT / "assets" / "competitions", OUT / "assets" / "competitions")
+    shutil.copytree(ROOT / "assets" / "report", OUT / "assets" / "report")
     icon = Image.open(ROOT / "assets" / "icon.png").convert("RGBA")
     for size in (180, 192, 512):
         bg = Image.new("RGBA", (size, size), "#10141a")              # без прозрачности: на iPhone прозрачный фон иконки становится чёрным

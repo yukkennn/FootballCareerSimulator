@@ -2,6 +2,7 @@
 from .i18n import tr, LANG
 from . import i18n
 from .ballon import POINTS
+from .names import report_name
 from .performance import WEIGHTS, SIDE
 
 def money(m):
@@ -129,7 +130,7 @@ def award_breakdown_lines(top):
         if competitions:
             details.append(" · ".join(competitions))
         label = tr("vote.base", score=entry["pts"]) if "votes" in entry else f"{entry['pts']:.1f}"
-        lines.append((f"{place}. {entry['name']} — {label}", "\n".join(details)))
+        lines.append((f"{place}. {report_name(entry['name'])} — {label}", "\n".join(details)))
     return lines
 
 def stage(code):
@@ -279,10 +280,10 @@ def nat_comp_name(e, d):
     full = f"{lang_name(d.comps[code])} {e['year']}"
     return tr("nat.qual", comp=full) if k == "qual" else full
 
-def nat_result(e, d):
+def nat_result(e, d, country_name=None):
     """Итог сборной: место в отборочной группе, стыковые матчи, стадия на турнире с соперником и счётом."""
     k, info = e["kind"], e["info"]
-    nat = lambda c: d.country_name(c, i18n.LANG)
+    nat = country_name or (lambda c: d.country_name(c, i18n.LANG))
     if k == "friendly":
         return ""
     if k == "host":
