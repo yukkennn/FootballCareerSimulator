@@ -23,8 +23,12 @@ def run(lang="ru", shots=False):
         app.processEvents()
         if shots: w.grab().save(str(out / f"{name}.png"))
     snap("0_menu")
+    w.page.create.emit("coach")
+    assert w.page.mode == "coach" and w.page.player_box.isHidden() and not w.page.coach_box.isHidden()
+    w.page.back.emit()
     w.page.create.emit("player")
     st = w.page; assert isinstance(st, pages.StartPage)
+    assert st.mode == "player" and not st.player_box.isHidden() and st.coach_box.isHidden()
     snap("1_start")
     st.search.setText("kaz" if lang == "en" else "каз")
     visible = [i for i in range(st.list.count()) if not st.list.item(i).isHidden()]

@@ -66,9 +66,8 @@ def identity(data, form):
     parts = []
     if nat in data.countries:
         parts.append(f'<span>{flag(nat, data)}{esc(data.country_name(nat, i18n.LANG))}</span>')
-    role = tr("menu.coach_role") if form["mode"] == "coach" else form["pos"]
-    if role:
-        parts.append(esc(role))
+    if form["mode"] == "player" and form["pos"]:
+        parts.append(esc(form["pos"]))
     return '<span aria-hidden="true">·</span>'.join(parts)
 
 
@@ -111,12 +110,10 @@ def positions(pos):
 
 def profile(data, form, check_names, hints):
     coach = form["mode"] == "coach"
-    tabs = "".join(f'<button data-act="mode" data-arg="{mode}" aria-pressed="{str(form["mode"] == mode).lower()}">'
-                   f'{svg(icon)}{esc(tr("menu." + mode + "_role"))}</button>' for mode, icon in (("player", "shirt"), ("coach", "board")))
     title = tr("start.name_default_coach" if coach else "start.name_default")
     name = report_name(f'{form["first"]} {form["last"]}'.strip())
     art = outfit(coach, report_name(form["last"]), form["pos"])
-    left = (f'<section class="panel dressing"><div class="start-roles">{tabs}</div><div class="dressing-preview">{art}'
+    left = (f'<section class="panel dressing"><div class="dressing-preview">{art}'
             f'<b data-full-name title="{esc(name)}" data-empty="{esc(title)}">{esc(name or title)}</b>'
             f'<div class="start-origin">{identity(data, form)}</div></div></section>')
     fields = []

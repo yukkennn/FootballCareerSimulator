@@ -80,17 +80,6 @@ class StartPage(QWidget):
         for col in (ll, rl):
             col.setContentsMargins(24, 22, 24, 22)
             col.setSpacing(12)
-        self.mode_group = QButtonGroup(self)
-        modes = QHBoxLayout()
-        for m in ("player", "coach"):
-            b = QPushButton(qicon("shirt" if m == "player" else "board", theme.TEXT, MINT), tr("menu." + m + "_role"))
-            b.setCheckable(True)
-            b.setChecked(m == mode)
-            b.setProperty("mode", m)
-            b.clicked.connect(lambda checked=False, m=m: self._set_mode(m))
-            self.mode_group.addButton(b)
-            modes.addWidget(b)
-        ll.addLayout(modes)
         preview = QFrame()
         preview.setObjectName("preview")
         preview.setStyleSheet("QFrame#preview {border-radius:14px; background:qradialgradient(cx:.5,cy:.5,radius:.65,fx:.5,fy:.5,stop:0 #304e53,stop:1 #15252e)}")
@@ -232,7 +221,10 @@ class StartPage(QWidget):
         cl.addWidget(label(tr("start.coach_hint"), "muted", True))
         rl.addWidget(self.coach_box)
         rl.addStretch()
-        self.btn_next = QPushButton()
+        coach = mode == "coach"
+        self.player_box.setVisible(not coach)
+        self.coach_box.setVisible(coach)
+        self.btn_next = QPushButton(tr("start.coach_go" if coach else "start.next"))
         self.btn_next.setObjectName("primary")
         self.btn_next.clicked.connect(self._go)
         rl.addWidget(self.btn_next)
@@ -251,7 +243,7 @@ class StartPage(QWidget):
             for b in self.pos_group.buttons():
                 if b.property("position") == draft["pos"]:
                     b.click()
-        self._set_mode(mode)
+        self._upd()
         self._upd_phys()
 
     def draft(self):
@@ -262,15 +254,6 @@ class StartPage(QWidget):
         self.search.clear()
         self.search.setFocus()
         self.country_dialog.exec()
-
-    def _set_mode(self, mode):
-        self.mode = mode
-        coach = mode == "coach"
-        self.player_box.setVisible(not coach)
-        self.coach_box.setVisible(coach)
-        self.heading.setText(tr("start.mode_" + mode))
-        self.btn_next.setText(tr("start.coach_go" if coach else "start.next"))
-        self._upd()
 
     def _preview(self):
         coach = self.mode == "coach"
@@ -284,8 +267,7 @@ class StartPage(QWidget):
         if pm:
             self.preview_flag.setPixmap(pm)
         nation = self.d.country_name(self.nat, i18n.LANG) if self.nat else ""
-        role = tr("menu.coach_role") if coach else self.pos
-        self.preview_country.setText(" · ".join(filter(None, (nation, role))))
+        self.preview_country.setText(nation if coach else " · ".join(filter(None, (nation, self.pos))))
 
 
     def _filter(self, text):

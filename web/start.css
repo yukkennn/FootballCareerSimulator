@@ -14,7 +14,7 @@
 .start-tools { gap: 7px; }
 .start-tools .btn, .personal-title button { font-size: 14px; font-weight: 600; }
 .start-tools .btn-ghost { padding: 7px; color: var(--muted); }
-.start-tools .ic, .personal-title .ic, .start-roles .ic { width: 19px; height: 19px; margin-right: 8px; }
+.start-tools .ic, .personal-title .ic { width: 19px; height: 19px; margin-right: 8px; }
 .start-tools [data-act=settings] .ic { margin: 0; }
 .v-menu, .v-start { padding: 6px var(--inset) calc(var(--safe-b) + 24px); }
 .v-menu h2, .v-start h2 { font-size: 18px; margin: 0; }
@@ -48,9 +48,9 @@
 .start-hero .kit:has(b:empty) { filter: hue-rotate(165deg) saturate(.72) drop-shadow(0 12px 10px #04121475); }
 .start-hero .kit b:empty { height: 10cqw; }
 .start-hero .kit strong, .dressing .kit strong { display: block; margin-top: 3cqw; font-size: 21cqw; }
-.start-choices, .start-grid, .start-roles, .a-name, .start-feet { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.start-choices, .start-grid, .a-name, .start-feet { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
 .start-choices { margin-top: 14px; }
-.start-choice, .start-roles button, .start-field button, .personal-title button { font: inherit; color: inherit; cursor: pointer; }
+.start-choice, .start-field button, .personal-title button { font: inherit; color: inherit; cursor: pointer; }
 .start-choice { display: flex; gap: 17px; text-align: left; align-items: center; background: var(--panel);
   border: 1px solid var(--line); border-radius: 16px; padding: 24px; min-height: 116px; }
 .start-choice b { display: block; margin-bottom: 6px; font-size: 19px; }
@@ -62,9 +62,6 @@
 .start-choice:hover, .start-tools .btn:hover, .start-field button:hover { border-color: var(--accent); background: #2a414b; }
 .start-grid { grid-template-columns: 1.04fr 1fr; gap: 20px; }
 .start-grid .panel { min-width: 0; border-radius: 16px; padding: clamp(16px, 2.4vw, 28px); gap: 18px; }
-.start-roles { background: #142029; border-radius: 12px; padding: 4px; gap: 5px; }
-.start-roles button { background: none; color: var(--muted); padding: 9px; font-weight: 620; border: 1px solid transparent; border-radius: 9px; min-height: 44px; }
-.start-roles button[aria-pressed=true] { background: #2c4347; color: var(--accent); border-color: #45695e; }
 .dressing-preview {
   flex: 1; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 10px; text-align: center; padding: 20px 12px; background: radial-gradient(ellipse at 50% 46%,#304e53,transparent 73%),#15252e;

@@ -65,7 +65,6 @@ T = {
  "menu.resume": ("Продолжить", "Continue"),
  "menu.results": ("Итоги карьеры", "Career results"),
  "menu.wins": ("Победы", "Wins"),
- "menu.player_role": ("Игрок", "Player"),
  "menu.coach_role": ("Тренер", "Coach"),
  "start.details": ("Личные данные", "Personal details"),
  "start.citizenship": ("Гражданство", "Nationality"),

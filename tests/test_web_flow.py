@@ -97,7 +97,7 @@ def check_winners(app, season, html):
 def run(lang):
     app = WebApp()
     act(app, "lang", lang)
-    assert app.view == "menu" and 'data-act="mode"' in app.render()
+    assert app.view == "menu" and app.render().count('data-act="mode"') == 2
     act(app, "mode", "player")
     assert "natlist" in app.render()
     assert app.render().count('name="pos"') == 13
@@ -107,11 +107,19 @@ def run(lang):
     assert app.view == "start"
     assert 'aria-invalid="true"' not in app.render()
     for mode in ("coach", "player"):
+        act(app, "home")
+        assert app.view == "menu"
         act(app, "mode", mode)
+        html = app.render()
+        assert app.view == "start" and 'data-act="mode"' not in html
+        assert 'data-act="home"' in html and tr("start.mode_" + mode) in html
+        assert ('data-picker="pos"' in html) == (mode == "player")
+        assert ('name="age"' in html) == (mode == "coach")
+        fields = {"pos": "LW"} if mode == "player" else {"age": "40"}
         for first, last, focus, count in ((" ", "", "first", 2), ("", "Li", "first", 1), ("Ana", " ", "last", 1),
                                           ("A" * 33, "Li", "first", 1), ("Ana", "L1", "last", 1),
                                           ("A--B", "Li⚽", "first", 2)):
-            out = act(app, "start", form={"first": first, "last": last, "pos": "LW", "nat": "BRA"})
+            out = act(app, "start", form={"first": first, "last": last, "nat": "BRA", **fields})
             assert app.view == "start" and app.career is None
             assert out["focus"] == focus and out["html"].count('aria-invalid="true"') == count
     out = act(app, "start", form={"first": "Ana", "last": "Li", "nat": ""})
