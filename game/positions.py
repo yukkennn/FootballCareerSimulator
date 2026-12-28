@@ -3,6 +3,16 @@ POSITIONS = ["GK", "CB", "LB", "RB", "CDM", "CM", "CAM", "LM", "RM", "LW", "RW",
 OUT_ATTRS = ["PAC", "SHO", "PAS", "DRI", "DEF", "PHY"]
 GK_ATTRS = ["DIV", "HAN", "KIC", "REF", "SPD", "POS"]
 
+# Номер на иллюстрации футболки, без привязки к заявке конкретного клуба.
+SHIRT_NUMBERS = {
+    "GK": "1", "RB": "2", "LB": "3", "CB": "5",
+    "CDM": "6", "CM": "8", "CAM": "10", "LM": "11", "RM": "7",
+    "LW": "7", "RW": "10", "CF": "9", "ST": "10",
+}
+
+def shirt_number(pos):
+    return SHIRT_NUMBERS.get(pos, "10")
+
 def attr_names(pos: str):
     return GK_ATTRS if pos == "GK" else OUT_ATTRS
 

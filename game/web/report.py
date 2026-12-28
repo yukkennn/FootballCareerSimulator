@@ -9,6 +9,7 @@ from ..text import (trophy_name, stage, event_text, intl_line, lang_name, club_r
 from ..ui import theme
 from ..icons import svg
 from ..names import report_name
+from ..positions import shirt_number
 from ..season_view import attributes, badge_file, league_title, national_rows, national_status, outcome, season_metrics, table_preview
 from .parts import esc, flag, logo
 
@@ -296,7 +297,7 @@ def _player_hero(c, d, s):
     surname = name.split()[-1] if name.split() else ""
     tag = esc(tr("report.loan_tag")) if s["loan"] else ""
     return (f'<div class="player-banner"><div class="kit" aria-hidden="true">'
-            f'<b>{esc(surname)}</b><strong>{esc(c.pos)}</strong></div>'
+            f'<b>{esc(surname)}</b><strong>{shirt_number(c.pos)}</strong></div>'
             f'<div class="profile">{logo(d.clubs[s["club"]], 52)}<div><strong>{esc(name)}</strong>'
             f'<div class="bio"><b>{esc(c.pos)}</b> · {esc(s["club_name"])} {tag}'
             f'<span class="origin">{_nation(d, c.nat)} · {esc(tr("career.age", n=s["age"]))}</span></div></div></div>'

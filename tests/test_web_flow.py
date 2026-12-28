@@ -14,6 +14,7 @@ from game.i18n import tr
 from game.text import lang_name, league_labels, qualification_text
 from game.career import Career
 from game.data import GameData
+from game.positions import POSITIONS, SHIRT_NUMBERS
 
 def check_relegated_club_matches():
     career = Career(GameData(), "Test Player", "ENG", "CM", seed=0)
@@ -102,6 +103,12 @@ def run(lang):
     assert "natlist" in app.render()
     assert app.render().count('name="pos"') == 13
     assert 'data-picker="pos"' in app.render()
+    assert set(SHIRT_NUMBERS) == set(POSITIONS)
+    for pos, number in (("GK", "1"), ("LW", "7"), ("RW", "10"), ("ST", "10")):
+        preview = json.loads(app.partial("phys", json.dumps({"pos": pos})))["html"]
+        assert preview["[data-shirt]"] == number and pos in preview[".start-origin"]
+        assert f'<strong data-shirt>{number}</strong>' in app.render()
+    app.partial("phys", json.dumps({"pos": "", "height": "180"}))
     act(app, "show_load")
     act(app, "load_back")
     assert app.view == "start"
@@ -136,6 +143,7 @@ def run(lang):
     assert app.view == "summary"
     act(app, "home")
     assert app.view == "menu" and 'data-act="open_save"' in app.render()
+    assert '<strong data-shirt>7</strong>' in app.render()
     act(app, "mode", "player")
     assert "Ivan Testov" in app.render()
     act(app, "start", "", form)
@@ -145,6 +153,7 @@ def run(lang):
     while app.career.status != "retired" and n < 40:
         out = act(app, "play")
         assert app.view == "report"
+        assert '<b>Testov</b><strong>7</strong>' in out["html"]
         check_winners(app, app.career.seasons[-1], out["html"])
         if app.career.seasons[-1].get("ballon"):
             assert tr("vote.breakdown") in out["html"]

@@ -35,8 +35,10 @@ def run(lang="ru", shots=False):
     assert visible, "поиск ничего не нашёл"
     st.list.setCurrentRow(visible[0])
     assert len(st.pos_group.buttons()) == 13
+    next(b for b in st.pos_group.buttons() if b.property("position") == "GK").click()
+    assert st.outfit.number == "1" and st.preview_country.text().endswith("GK")
     next(b for b in st.pos_group.buttons() if b.property("position") == "ST").click()
-    assert st.pos == "ST" and st.outfit.pos == "ST" and st.preview_flag.pixmap() is not None
+    assert st.pos == "ST" and st.outfit.number == "10" and st.preview_flag.pixmap() is not None
     assert st.btn_next.isEnabled(); snap("1b_start_filled")
     st.btn_next.click()
     assert w.page is st and st.first.styleSheet() and st.last.styleSheet()

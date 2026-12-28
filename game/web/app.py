@@ -11,7 +11,7 @@ from ..i18n import tr
 from ..career import Career, market_value
 from ..coach import COACH_START_MIN, COACH_START_MAX, COACH_START_DEFAULT
 from ..data import GameData
-from ..positions import TYPICAL_HEIGHT, HEIGHT_MIN, HEIGHT_MAX
+from ..positions import TYPICAL_HEIGHT, HEIGHT_MIN, HEIGHT_MAX, shirt_number
 from ..start_view import physique
 from ..stars import gen_name
 from ..names import NAME_MAX_LENGTH, name_error, report_name
@@ -226,7 +226,7 @@ class WebApp(CoachScreens):
         hint, typ = self._phys()
         out["html"] = {"#phys_hint": esc(hint), "#height_typ": esc(typ), "#hval": str(self.form["height"]),
                        "#nat-value": start.country_value(self.d, self.form["nat"]), "#pos-value": start.position_value(pos),
-                       ".start-origin": start.identity(self.d, self.form), "[data-shirt]": esc(pos or "10")}
+                       ".start-origin": start.identity(self.d, self.form), "[data-shirt]": shirt_number(pos)}
         return out
 
     def p_random_name(self):

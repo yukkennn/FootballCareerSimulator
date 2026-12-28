@@ -4,7 +4,7 @@ from ..coach import COACH_START_MIN, COACH_START_MAX
 from ..i18n import tr
 from ..icons import svg
 from ..names import NAME_MAX_LENGTH, name_error, report_name
-from ..positions import HEIGHT_MIN, HEIGHT_MAX
+from ..positions import HEIGHT_MIN, HEIGHT_MAX, shirt_number
 from ..start_view import PITCH, latest_card
 from ..text import stars_text
 from .parts import btn, esc, flag, logo
@@ -24,7 +24,7 @@ def outfit(coach, surname="", pos=""):
     if coach:
         return '<img class="suit" src="assets/report/suit.svg" alt="">'
     return (f'<div class="kit" aria-hidden="true"><b data-surname>{esc(surname)}</b>'
-            f'<strong data-shirt>{esc(pos or "10")}</strong></div>')
+            f'<strong data-shirt>{shirt_number(pos)}</strong></div>')
 
 
 def menu(data):

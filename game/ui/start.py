@@ -8,6 +8,7 @@ from .. import i18n
 from ..icons import qicon
 from ..i18n import tr
 from ..paths import ROOT
+from ..positions import shirt_number
 from ..start_view import latest_card
 from .widgets import flag_pixmap, club_pixmap
 
@@ -78,11 +79,11 @@ class Artwork(QWidget):
         self.stadium = QSvgRenderer(str(ART / "stadium.svg"), self) if stadium else None
         self.shirt = QSvgRenderer(_green_kit() if green else str(ART / "kit.svg"), self)
         self.suit = QSvgRenderer(str(ART / "suit.svg"), self)
-        self.coach, self.surname, self.pos = False, "", ""
+        self.coach, self.surname, self.number = False, "", shirt_number(None)
         self.setMinimumHeight(260 if stadium else 195)
 
     def show_kit(self, coach, surname, pos):
-        self.coach, self.surname, self.pos = coach, surname.upper(), pos or "10"
+        self.coach, self.surname, self.number = coach, surname.upper(), shirt_number(pos)
         self.update()
 
     def paintEvent(self, event):
@@ -118,9 +119,9 @@ class Artwork(QWidget):
             p.setPen(QColor(TEXT))
             text = p.fontMetrics().elidedText(self.surname, Qt.ElideRight, 144)
             p.drawText(QRectF(72, 44, 156, 32), Qt.AlignCenter, text)
-            font.setPixelSize(56 if len(self.pos) >= 3 else 82)
+            font.setPixelSize(82)
             p.setFont(font)
-            p.drawText(QRectF(67, 79, 166, 104), Qt.AlignCenter, self.pos)
+            p.drawText(QRectF(67, 79, 166, 104), Qt.AlignCenter, self.number)
         p.end()
 
 
@@ -189,7 +190,7 @@ class MenuPage(QWidget):
             self.continue_button.clicked.connect(lambda: self.resume.emit(rec["path"]))
             left.addWidget(self.continue_button, 0, Qt.AlignLeft)
         else:
-            banner.show_kit(False, "", "10")
+            banner.show_kit(False, "", None)
             line(tr("menu.first"), "font-size:17px; color:#c0d2da")
         heading = QLabel(tr("menu.new"))
         heading.setObjectName("h2")
