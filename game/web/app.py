@@ -11,7 +11,8 @@ from ..i18n import tr
 from ..career import Career, market_value
 from ..coach import COACH_START_MIN, COACH_START_MAX, COACH_START_DEFAULT
 from ..data import GameData
-from ..positions import TYPICAL_HEIGHT, HEIGHT_MIN, HEIGHT_MAX, LEFT_SIDE, RIGHT_SIDE
+from ..positions import TYPICAL_HEIGHT, HEIGHT_MIN, HEIGHT_MAX
+from ..start_view import physique
 from ..stars import gen_name
 from ..names import NAME_MAX_LENGTH, name_error, report_name
 from .. import stars as stars_mod
@@ -20,12 +21,11 @@ from ..text import (money, trophy_name, stars_text, short_trophy, lang_name, clu
 from ..ui import theme
 from ..icons import svg
 from .parts import esc, btn, logo, player_card, ovr_chart, club_card, kv, flag
-from .report import BRAND, season_html
+from .report import season_html
+from . import start
 from .coach import CoachScreens
 from .. import story as story_mod
 import html as _html, re
-
-POS_GROUPS = [("gk", ["GK"]), ("def", ["CB", "LB", "RB"]), ("mid", ["CDM", "CM", "CAM", "LM", "RM"]), ("att", ["LW", "RW", "CF", "ST"])]
 
 def pos_text(pos):
     return f"{pos} · {tr('pos.' + pos)}"
@@ -124,7 +124,7 @@ class WebApp(CoachScreens):
         i18n.init_lang()
         self.d = GameData()
         self.career = None
-        self.view, self.ctx = "start", {}
+        self.view, self.ctx = "menu", {}
         self.modal = None
         self.form = {"first": "", "last": "", "nat": "", "pos": "", "foot": "R", "height": 180, "mode": "player", "age": COACH_START_DEFAULT}
         self.last_form = {}
@@ -135,6 +135,7 @@ class WebApp(CoachScreens):
 
     screen = staticmethod(screen)
     name_error = staticmethod(name_error)
+    report_name = staticmethod(report_name)
 
     def tr(self, key):
         """Перевод для app.js (тексты настроек нейросети)."""
@@ -195,101 +196,37 @@ class WebApp(CoachScreens):
         self._out["save"] = True
 
     # ------------------------------------------------------------------ старт
+    def v_menu(self):
+        return screen(esc(tr("menu.title")), start.menu(self.d) + copyright_html(), right=start.tools())
+
     def v_start(self):
-        d, f, lang = self.d, self.form, i18n.LANG
-        langs = "".join(f'<button class="chip{" on" if lang == k else ""}" data-act="lang" data-arg="{k}">{k.upper()}</button>' for k in ("ru", "en"))
-        right = f'<div class="langs">{langs}{btn(svg("gear"), "settings", kind="ghost", extra=f'aria-label="{esc(tr("web.settings"))}"')}</div>'
-        coach = f["mode"] == "coach"
-        # выбор режима: карьера игрока (академия с 15 лет) или сразу тренерская карьера
-        modes = "".join(f'<button class="chip{" on" if f["mode"] == m else ""}" data-act="mode" data-arg="{m}">{svg("ball" if m == "player" else "board")}{esc(tr("start.mode_" + m))}</button>'
-                        for m in ("player", "coach"))
-        mode = f'<div class="panel a-mode"><div class="muted small">{esc(tr("start.mode"))}</div><div class="tabs">{modes}</div></div>'
-        latest = max(saves.saves_dir().glob("*.json"), key=lambda p: p.stat().st_mtime, default=None)
-        if latest:
-            mode = btn(esc(tr("web.resume")), "open_save", latest.stem, "primary") + mode
-        fields = []
-        for key in ("first", "last"):
-            invalid = ""
-            if self.check_names:
-                invalid = ' aria-invalid="true"' if name_error(f[key]) else ' aria-invalid="false"'
-            fields.append(f'<input name="{key}" value="{esc(f[key])}" placeholder="{esc(tr("start." + key))}" maxlength="{NAME_MAX_LENGTH}" autocomplete="off" required{invalid}>')
-        name = (f'<div class="panel a-name"><div class="muted small">{esc(tr("start.name_coach" if coach else "start.name"))}</div><div class="row">'
-                f'{"".join(fields)}'
-                f'<button class="btn icon" data-partial="random_name" title="{esc(tr("start.random_name_tip"))}" aria-label="{esc(tr("start.random_name"))}">{svg("dice")}</button></div></div>')
-        items = []
-        for c in sorted(d.countries.values(), key=lambda c: c["name_ru" if lang == "ru" else "name_en"]):
-            code = c["code"]
-            nm = c["name_ru" if lang == "ru" else "name_en"]
-            search = f"{c['name_ru']} {c['name_en']} {code}".lower()
-            chk = " checked" if f["nat"] == code else ""
-            items.append(f'<label class="opt" data-search="{esc(search)}"><input type="radio" name="nat" value="{code}" data-partial="phys"{chk}>'
-                         f'<span>{flag(code, d)}{esc(nm)}</span><span class="muted small">{code}</span><span class="gold small">{stars_text(d.nat_stars(code))}</span></label>')
-        country = (f'<div class="panel a-country"><div class="h2">{esc(tr("start.country"))}</div>'
-                   f'<input type="search" data-filter="#natlist" placeholder="{esc(tr("start.search"))}" autocomplete="off">'
-                   f'<div class="optlist" id="natlist">{"".join(items)}</div><div class="muted small" id="sel_label">{esc(self._sel_text())}</div></div>')
-        groups = []
-        for gkey, plist in POS_GROUPS:
-            chips = "".join(f'<label class="pos"><input type="radio" name="pos" value="{p}" data-partial="phys"{" checked" if f["pos"] == p else ""}>'
-                            f'<span><b>{p}</b><small>{esc(tr("pos." + p))}</small></span></label>' for p in plist)
-            groups.append(f'<div class="muted small">{esc(tr("posgrp." + gkey))}</div><div class="posrow">{chips}</div>')
-        position = f'<div class="panel a-pos"><div class="h2">{esc(tr("start.position"))}</div>{"".join(groups)}</div>'
-        feet = "".join(f'<label class="chip-r"><input type="radio" name="foot" value="{k}" data-partial="phys"{" checked" if f["foot"] == k else ""}>'
-                       f'<span>{esc(tr("foot." + k))}</span></label>' for k in ("R", "L", "B"))
-        hint, typ = self._phys()
-        # нога и рост: на широком экране рядом друг с другом (как в десктопной версии), подсказка под ними
-        phys = (f'<div class="panel a-phys"><div class="ph-foot"><div class="h2">{esc(tr("start.foot"))}</div><div class="row">{feet}</div></div>'
-                f'<div class="ph-height"><div class="h2">{esc(tr("start.height"))}: <span id="hval">{f["height"]}</span> {esc(tr("start.cm"))}</div>'
-                f'<input type="range" name="height" min="{HEIGHT_MIN}" max="{HEIGHT_MAX}" value="{f["height"]}" data-partial="phys" data-live="#hval">'
-                f'<div class="muted small" id="height_typ">{esc(typ)}</div></div><div class="hint" id="phys_hint">{esc(hint)}</div></div>')
-        if coach:
-            age = (f'<div class="panel a-pos"><div class="h2">{esc(tr("start.coach_age"))}: <span id="aval">{f["age"]}</span> {esc(tr("start.years"))}</div>'
-                   f'<input type="range" name="age" min="{COACH_START_MIN}" max="{COACH_START_MAX}" value="{f["age"]}" data-live="#aval">'
-                   f'<div class="hint">{esc(tr("start.coach_hint"))}</div></div>')
-            footer = btn(esc(tr("start.load")), "show_load") + btn(esc(tr("start.coach_go")), "start", kind="primary")
-            return screen(esc(tr("start.heading_coach")), mode + name + country + age + copyright_html(), footer, right=right)
-        footer = btn(esc(tr("start.load")), "show_load") + btn(esc(tr("start.next")), "start", kind="primary")
-        return screen(esc(tr("start.heading")), mode + name + country + position + phys + copyright_html(), footer, right=right)
+        title = tr("start.mode_" + self.form["mode"])
+        return screen(esc(title), start.profile(self.d, self.form, self.check_names, self._phys()),
+                      left=btn("‹", "home", kind="ghost", extra=f'aria-label="{esc(tr("web.back"))}"'),
+                      right=start.tools())
 
     def a_mode(self, mode):
         self.form["mode"] = "coach" if mode == "coach" else "player"
-
-    def _sel_text(self):
-        nat = self.form["nat"]
-        if not nat or nat not in self.d.countries:
-            return tr("start.selected", c=tr("start.none"))
-        return tr("start.selected", c=self.d.country_name(nat, i18n.LANG)) + " · " + tr("start.nat_stars", s=stars_text(self.d.nat_stars(nat)))
+        if self.view != "start":
+            self.go("start", last_pos=self.form["pos"])
 
     def _phys(self):
-        """(подсказка, обычный рост): что дают выбранные нога и рост на этой позиции (как StartPage._upd_phys)."""
-        pos, f = self.form["pos"], self.form["foot"]
-        if pos not in TYPICAL_HEIGHT:
-            return tr("start.phys_pick_pos"), ""
-        typ = TYPICAL_HEIGHT[pos]
-        dh = int(self.form["height"]) - typ
-        notes = [tr("phys.tall" if dh >= 4 else "phys.short" if dh <= -4 else "phys.avg")]
-        if dh >= 4 and pos in ("ST", "CF", "CB", "CDM"):
-            notes.append(tr("phys.headers"))
-        if pos == "GK" and abs(dh) >= 4:
-            notes[-1] = tr("phys.gk_tall" if dh > 0 else "phys.gk_short")
-        if pos in LEFT_SIDE + RIGHT_SIDE:
-            natural = (pos in LEFT_SIDE) == (f == "L")
-            notes.append(tr("phys.both_wing" if f == "B" else "phys.natural" if natural else "phys.inverted"))
-        elif f == "B":
-            notes.append(tr("phys.both_center"))
-        return " ".join(notes), tr("start.height_typ", h=typ)
+        return physique(self.form["pos"], self.form["foot"], self.form["height"])
 
     def p_phys(self):
         out = {"set": {}}
         pos = self.form["pos"]
         last = self.ctx.get("last_pos")
-        if pos and pos != last:                       # пока рост не трогали, он следует за позицией (типичный рост)
+        if pos in TYPICAL_HEIGHT and pos != last:     # пока рост не трогали, он следует за позицией (типичный рост)
             prev_typ = TYPICAL_HEIGHT.get(last, 180)
             if int(self.form["height"]) == prev_typ:
                 self.form["height"] = TYPICAL_HEIGHT[pos]
                 out["set"]["height"] = self.form["height"]
             self.ctx["last_pos"] = pos
         hint, typ = self._phys()
-        out["html"] = {"#phys_hint": esc(hint), "#height_typ": esc(typ), "#sel_label": esc(self._sel_text()), "#hval": str(self.form["height"])}
+        out["html"] = {"#phys_hint": esc(hint), "#height_typ": esc(typ), "#hval": str(self.form["height"]),
+                       "#nat-value": start.country_value(self.d, self.form["nat"]), "#pos-value": start.position_value(pos),
+                       ".start-origin": start.identity(self.d, self.form), "[data-shirt]": esc(pos or "10")}
         return out
 
     def p_random_name(self):
@@ -312,12 +249,12 @@ class WebApp(CoachScreens):
                 self._out["focus"] = key
                 return
         name = f"{f['first'].strip()} {f['last'].strip()}"
-        if not f["nat"]:
+        if f["nat"] not in self.d.countries:
             self._out["toast"] = tr("web.pick_country"); return
         if f["mode"] == "coach":                      # сразу тренер: без академии - прямо к предложениям клубов
             self.career = Career.new_coach(self.d, name, f["nat"], int(f["age"]), lang=i18n.LANG)
             self.save(); self.go("coach_offers"); return
-        if not f["pos"]:
+        if f["pos"] not in TYPICAL_HEIGHT:
             self._out["toast"] = tr("web.pick_pos"); return
         h = max(HEIGHT_MIN, min(HEIGHT_MAX, int(f["height"])))
         self.career = Career(self.d, name, f["nat"], f["pos"], 1, lang=i18n.LANG, foot=f["foot"], height=h)
@@ -326,7 +263,7 @@ class WebApp(CoachScreens):
 
     def a_home(self, _):
         self.check_names = False
-        self.go("start")
+        self.go("menu")
 
     # ------------------------------------------------------------------ сводка и академия
     def v_summary(self):
@@ -338,7 +275,7 @@ class WebApp(CoachScreens):
         body = (f'<div class="a-card">{player_card(c.player, d.country_name(c.nat, i18n.LANG), flag(c.nat, d))}</div><div class="a-info">{kv(rows)}'
                 f'<p class="muted small">{esc(tr("summary.pot"))}</p><p class="muted small">{esc(tr("summary.rule"))}</p></div>')
         footer = btn(esc(tr("summary.reroll")), "reroll") + btn(esc(tr("summary.go")), "to_academy", kind="primary")
-        return screen(esc(tr("summary.title")), body, footer, left=btn("‹", "home", kind="ghost", extra=f'aria-label="{esc(tr("summary.back"))}"'))
+        return screen(esc(tr("summary.title")), body, footer, left=btn("‹", "mode", "player", kind="ghost", extra=f'aria-label="{esc(tr("summary.back"))}"'))
 
     def a_reroll(self, _):
         self.career.reroll()
@@ -544,7 +481,7 @@ class WebApp(CoachScreens):
         self.go("settings")
 
     def a_settings_back(self, _):
-        view, ctx = getattr(self, "_settings_return", ("start", {}))
+        view, ctx = getattr(self, "_settings_return", ("menu", {}))
         self.view, self.ctx, self.modal = view, ctx, None
 
     def v_settings(self):
@@ -586,7 +523,7 @@ class WebApp(CoachScreens):
         body += f'<p class="reason">{esc(tr("reason." + reason))}</p>'
         footer = btn(esc(tr("report.continue")), "after_report", kind="primary")
         return screen(esc(tr("report.title1", a=a) if a == b else tr("report.title", a=a, b=b)), body, footer,
-                      left=BRAND, right=diary if len(recs) == 1 else "")
+                      right=diary if len(recs) == 1 else "")
 
     def a_after_report(self, _):
         if self.career.status != "retired":
@@ -781,10 +718,16 @@ class WebApp(CoachScreens):
         body = (f'<p class="muted small">{esc(tr("web.saves_hint"))}</p>'
                 f'<label class="btn file">{esc(tr("web.import"))}<input type="file" accept=".json,application/json" data-import hidden></label>'
                 + ("".join(rows) or f'<p class="muted">{esc(tr("load.empty"))}</p>'))
-        return screen(esc(tr("load.title")), body, left=btn("‹", "home", kind="ghost", extra=f'aria-label="{esc(tr("web.back"))}"'))
+        return screen(esc(tr("load.title")), body, left=btn("‹", "load_back", kind="ghost", extra=f'aria-label="{esc(tr("web.back"))}"'))
 
     def a_show_load(self, _):
-        self.go("load")
+        self.go("load", editing=self.view == "start")
+
+    def a_load_back(self, _):
+        if self.ctx.get("editing"):
+            self.a_mode(self.form["mode"])
+        else:
+            self.a_home("")
 
     def _save_path(self, sid):
         p = saves.saves_dir() / f"{sid}.json"

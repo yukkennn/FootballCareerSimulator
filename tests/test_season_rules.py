@@ -331,11 +331,12 @@ class SeasonRules(unittest.TestCase):
         finally:
             i18n.LANG = previous
 
-    def test_award_breakdown_displays_the_first_five_places(self):
-        top = [{"name": f"Nominee {place}", "pts": 10 - place, "parts": {"club": 10 - place}}
-               for place in range(1, 7)]
-        labels = [label for label, _ in award_breakdown_lines(top)]
-        self.assertEqual(labels, [f"{place}. Nominee {place} — {10 - place:.1f}" for place in range(1, 6)])
+    def test_award_breakdown_limits_for_coaches_and_ballon(self):
+        top = [{"name": f"Nominee {place}", "pts": 12 - place, "parts": {"club": 12 - place}}
+               for place in range(1, 12)]
+        expected = [f"{place}. Nominee {place} — {12 - place:.1f}" for place in range(1, 11)]
+        self.assertEqual([label for label, _ in award_breakdown_lines(top)], expected[:5])
+        self.assertEqual([label for label, _ in award_breakdown_lines(top, limit=10)], expected)
 
     def test_late_round_bonus_requires_playing_and_contributing(self):
         final = {"kind": "final", "code": "WC", "games": 1, "opp": 85,

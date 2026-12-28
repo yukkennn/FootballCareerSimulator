@@ -9,7 +9,7 @@ os.environ["HOME"] = os.environ["USERPROFILE"] = home
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from game.web.app import WebApp
-from game.web.report import season_winners_html
+from game.web.report import ballon_html, details_html, podium, season_winners_html
 from game.i18n import tr
 from game.text import lang_name, league_labels, qualification_text
 from game.career import Career
@@ -30,7 +30,21 @@ def act(app, name, arg="", form=None):
     return out
 
 def check_winners(app, season, html):
+    assert "report-brand" not in html
+    tables = details_html(app.d, season)
+    assert tables in html and 'data-tournament-panel="0">' in tables
+    panel_count = tables.count('data-tournament-panel=')
+    if panel_count > 1:
+        assert tables.count('data-tournament=') == panel_count
+        assert tables.count('aria-pressed="true"') == 1
+        assert all(f'data-tournament-panel="{i}" hidden' in tables for i in range(1, panel_count))
     if b := season.get("ballon"):
+        if not b.get("coach"):
+            overview = podium(b, app.d)
+            assert overview in html and overview.count('class="podium-row ') == 5
+        awards = ballon_html(b, app.d)
+        table = awards.split("<tbody>", 1)[1].split("</tbody>", 1)[0]
+        assert awards in html and table.count("<tr ") == 10 + sum(bool(p.get("me")) for p in b["top"][10:])
         assert len(b["top"]) == 30 and len(b["ballots"]) == len(b["jury"]) == 100
         assert sum(p["votes"] for p in b["top"]) == 6700
         assert tr("vote.results") in html and tr("vote.countries") in html
@@ -83,7 +97,14 @@ def check_winners(app, season, html):
 def run(lang):
     app = WebApp()
     act(app, "lang", lang)
+    assert app.view == "menu" and 'data-act="mode"' in app.render()
+    act(app, "mode", "player")
     assert "natlist" in app.render()
+    assert app.render().count('name="pos"') == 13
+    assert 'data-picker="pos"' in app.render()
+    act(app, "show_load")
+    act(app, "load_back")
+    assert app.view == "start"
     assert 'aria-invalid="true"' not in app.render()
     for mode in ("coach", "player"):
         act(app, "mode", mode)
@@ -105,6 +126,11 @@ def run(lang):
     json.loads(app.partial("random_name", json.dumps(form)))
     act(app, "start", "", form)
     assert app.view == "summary"
+    act(app, "home")
+    assert app.view == "menu" and 'data-act="open_save"' in app.render()
+    act(app, "mode", "player")
+    assert "Ivan Testov" in app.render()
+    act(app, "start", "", form)
     act(app, "reroll"); act(app, "to_academy")
     act(app, "academy", app.career.academy_ids[0])
     n = 0
@@ -173,6 +199,7 @@ def run_coach(lang, seasons=6):
     """Тренерская карьера: досрочное завершение -> тренер, все вкладки, сделки в окнах, середина сезона, итоги, загрузка."""
     app = WebApp()
     act(app, "lang", lang)
+    act(app, "mode", "player")
     form = {"first": "Ana", "last": "Ruiz", "nat": "ESP", "pos": "CM", "foot": "B", "height": "178"}
     app._take_form(json.dumps(form)); act(app, "start", "", form)
     act(app, "to_academy"); act(app, "academy", app.career.academy_ids[0])

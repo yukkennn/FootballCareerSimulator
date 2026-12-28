@@ -9,6 +9,7 @@ from ..i18n import tr
 from ..career import Career
 from ..text import money, trophy_name, lang_name, club_result, nat_comp_name, nat_result, award_name
 from . import pages, coach_pages
+from .start import MenuPage
 from .diary import DiaryManager, DiaryDialog, SettingsDialog
 from .. import story
 
@@ -118,16 +119,32 @@ class MainWindow(QMainWindow):
 
     # --- экраны
     def show_start(self):
-        p = pages.StartPage(self.d)
+        p = MenuPage(self.d)
+        p.create.connect(self.show_create)
+        p.resume.connect(self.open_save)
+        p.load_clicked.connect(self.on_load)
+        p.lang_changed.connect(self.on_lang)
+        p.settings_clicked.connect(self.open_settings)
+        self._set(p)
+
+    def show_create(self, mode, draft=None):
+        p = pages.StartPage(self.d, mode, draft)
+        p.back.connect(self.show_start)
         p.proceed.connect(self.on_start); p.coach_proceed.connect(self.on_coach_start)
         p.load_clicked.connect(self.on_load); p.lang_changed.connect(self.on_lang)
         p.settings_clicked.connect(self.open_settings)
         self._set(p)
 
     def on_lang(self, lang):
-        i18n.set_lang(lang); self.setWindowTitle(tr("app.title")); self.show_start()
+        i18n.set_lang(lang)
+        self.setWindowTitle(tr("app.title"))
+        if isinstance(self.page, pages.StartPage):
+            self.show_create(self.page.mode, self.page.draft())
+        else:
+            self.show_start()
 
     def on_start(self, name, nat, pos, foot, height):
+        self._draft = self.page.draft() if isinstance(self.page, pages.StartPage) else None
         self.career = Career(self.d, name, nat, pos, 1, lang=i18n.LANG, foot=foot, height=height)    # предложения клубов после каждого сезона
         self.show_summary()
 
@@ -138,7 +155,9 @@ class MainWindow(QMainWindow):
 
     def show_summary(self):
         p = pages.SummaryPage(self.career, self.d)
-        p.reroll.connect(lambda: (self.career.reroll(), self.show_summary())); p.back.connect(self.show_start); p.start.connect(self.show_academy)
+        p.reroll.connect(lambda: (self.career.reroll(), self.show_summary()))
+        p.back.connect(lambda: self.show_create("player", self._draft))
+        p.start.connect(self.show_academy)
         self._set(p)
 
     def show_academy(self):
@@ -292,6 +311,8 @@ class MainWindow(QMainWindow):
         dlg = LoadDialog(self.d, self)
         if dlg.exec() and dlg.chosen:
             self.open_save(dlg.chosen)
+        elif isinstance(self.page, MenuPage):
+            self.show_start()
 
     def open_save(self, path):
         try:

@@ -4,13 +4,14 @@ from html import escape
 from PySide6.QtCore import Qt, Signal, QUrl, QBuffer, QIODevice
 from PySide6.QtGui import QIcon, QColor
 from PySide6.QtWidgets import (QWidget, QFrame, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QHBoxLayout, QVBoxLayout,
-                               QGridLayout, QButtonGroup, QRadioButton, QComboBox, QTableWidget, QTableWidgetItem, QHeaderView, QScrollArea,
+                               QGridLayout, QButtonGroup, QDialog, QSlider, QComboBox, QTableWidget, QTableWidgetItem, QHeaderView, QScrollArea,
                                QTextBrowser, QTabWidget, QAbstractItemView, QSpinBox)
 from .. import i18n
 from ..i18n import tr
 from ..career import market_value
 from ..coach import COACH_START_MIN, COACH_START_MAX, COACH_START_DEFAULT
-from ..positions import POSITIONS, OUT_ATTRS, TYPICAL_HEIGHT, HEIGHT_MIN, HEIGHT_MAX, LEFT_SIDE, RIGHT_SIDE
+from ..positions import POSITIONS, OUT_ATTRS, TYPICAL_HEIGHT, HEIGHT_MIN, HEIGHT_MAX
+from ..start_view import PITCH, physique
 from ..stars import gen_name
 from ..names import NAME_MAX_LENGTH, name_error, report_name
 from .. import stars as stars_mod
@@ -22,9 +23,8 @@ from ..season_view import league_title, national_rows, national_status, outcome,
 from .season import badge, banner, flag, image, report_tabs, skills
 from . import theme
 from ..icons import qicon
-from .widgets import PlayerCard, OvrChart, ClubCard, logo_label, club_pixmap, flag_icon
-
-POS_GROUPS = [("gk", ["GK"]), ("def", ["CB", "LB", "RB"]), ("mid", ["CDM", "CM", "CAM", "LM", "RM"]), ("att", ["LW", "RW", "CF", "ST"])]
+from .widgets import PlayerCard, OvrChart, ClubCard, logo_label, club_pixmap, flag_icon, flag_pixmap
+from .start import Artwork, MINT, header
 
 def page():
     w = QWidget(); w.setObjectName("page"); return w
@@ -61,115 +61,232 @@ class StartPage(QWidget):
     lang_changed = Signal(str)
     settings_clicked = Signal()
 
-    def __init__(self, data):
-        super().__init__(); self.setObjectName("page")
-        self.d, self.nat, self.pos, self.mode = data, None, None, "player"
-        root = QVBoxLayout(self); root.setContentsMargins(32, 24, 32, 24); root.setSpacing(16)
-        self.heading = label(tr("start.heading"), "title")
-        top = QHBoxLayout(); top.addWidget(self.heading); top.addSpacing(24)
-        # выбор режима: карьера игрока (академия с 15 лет) или сразу тренерская карьера
-        self.mode_group = QButtonGroup(self); self.mode_group.setExclusive(True)
-        for m in ("player", "coach"):
-            b = QPushButton(tr("start.mode_" + m)); b.setIcon(qicon("ball" if m == "player" else "board", theme.TEXT, "#08120c")); b.setCheckable(True); b.setChecked(m == "player"); b.setProperty("mode", m)
-            b.setToolTip(tr("start.mode")); b.clicked.connect(lambda _=False, m=m: self._set_mode(m))
-            self.mode_group.addButton(b); top.addWidget(b)
-        top.addStretch()
-        top.addWidget(label(tr("start.lang"), "muted"))
-        self.lang = QComboBox(); self.lang.addItem("Русский", "ru"); self.lang.addItem("English", "en")
-        self.lang.setCurrentIndex(0 if i18n.LANG == "ru" else 1)
-        self.lang.currentIndexChanged.connect(lambda: self.lang_changed.emit(self.lang.currentData()))
-        top.addWidget(self.lang)
-        self.btn_load = QPushButton(tr("start.load")); self.btn_load.clicked.connect(self.load_clicked.emit); top.addWidget(self.btn_load)
-        st = QPushButton(tr("web.settings")); st.setIcon(qicon("gear", theme.TEXT)); st.clicked.connect(self.settings_clicked.emit); top.addWidget(st)
-        root.addLayout(top)
-        body = QHBoxLayout(); body.setSpacing(20); root.addLayout(body, 1)
+    back = Signal()
 
-        left = panel(); ll = QVBoxLayout(left); ll.setContentsMargins(18, 16, 18, 16); ll.setSpacing(8)
-        self.name_label = label(tr("start.name"), "muted"); ll.addWidget(self.name_label)
-        nrow = QHBoxLayout(); nrow.setSpacing(8)
-        self.first = QLineEdit(); self.first.setPlaceholderText(tr("start.first")); nrow.addWidget(self.first, 1)
-        self.last = QLineEdit(); self.last.setPlaceholderText(tr("start.last")); nrow.addWidget(self.last, 1)
+    def __init__(self, data, mode="player", draft=None):
+        super().__init__()
+        self.d, self.nat, self.pos, self.mode = data, None, None, mode
+        root = QVBoxLayout(self)
+        root.setContentsMargins(40, 20, 40, 24)
+        root.setSpacing(18)
+        header(self, root, tr("start.mode_" + mode), self.back)
+        body = QHBoxLayout()
+        body.setSpacing(20)
+        root.addLayout(body, 1)
+        left, right = panel(), panel()
+        body.addWidget(left, 1)
+        body.addWidget(right, 1)
+        ll, rl = QVBoxLayout(left), QVBoxLayout(right)
+        for col in (ll, rl):
+            col.setContentsMargins(24, 22, 24, 22)
+            col.setSpacing(12)
+        self.mode_group = QButtonGroup(self)
+        modes = QHBoxLayout()
+        for m in ("player", "coach"):
+            b = QPushButton(qicon("shirt" if m == "player" else "board", theme.TEXT, MINT), tr("menu." + m + "_role"))
+            b.setCheckable(True)
+            b.setChecked(m == mode)
+            b.setProperty("mode", m)
+            b.clicked.connect(lambda checked=False, m=m: self._set_mode(m))
+            self.mode_group.addButton(b)
+            modes.addWidget(b)
+        ll.addLayout(modes)
+        preview = QFrame()
+        preview.setObjectName("preview")
+        preview.setStyleSheet("QFrame#preview {border-radius:14px; background:qradialgradient(cx:.5,cy:.5,radius:.65,fx:.5,fy:.5,stop:0 #304e53,stop:1 #15252e)}")
+        pl = QVBoxLayout(preview)
+        pl.addStretch()
+        self.outfit = Artwork()
+        self.outfit.setFixedHeight(294)
+        pl.addWidget(self.outfit)
+        self.preview_name = label("")
+        self.preview_name.setAlignment(Qt.AlignCenter)
+        self.preview_name.setStyleSheet("font-size:26px; font-weight:700")
+        self.preview_name.setTextFormat(Qt.PlainText)
+        pl.addWidget(self.preview_name)
+        origin = QHBoxLayout()
+        origin.setAlignment(Qt.AlignCenter)
+        self.preview_flag, self.preview_country = label(""), label("", "muted")
+        origin.addWidget(self.preview_flag, 0, Qt.AlignVCenter)
+        origin.addWidget(self.preview_country, 0, Qt.AlignVCenter)
+        pl.addLayout(origin)
+        pl.addStretch()
+        ll.addWidget(preview, 1)
+        personal = QHBoxLayout()
+        personal.addWidget(label(tr("start.details"), "h2"))
+        personal.addStretch()
+        self.btn_rand = QPushButton(qicon("dice", MINT), tr("start.random_name"))
+        self.btn_rand.setObjectName("random")
+        self.btn_rand.setToolTip(tr("start.random_name_tip"))
+        self.btn_rand.clicked.connect(self._random_name)
+        personal.addWidget(self.btn_rand)
+        rl.addLayout(personal)
+        fields = QGridLayout()
+        self.first, self.last = QLineEdit(), QLineEdit()
         self.check_names = False
-        for field in (self.first, self.last):
+        for idx, (key, field) in enumerate((("first", self.first), ("last", self.last))):
             field.setMaxLength(NAME_MAX_LENGTH)
+            field.setPlaceholderText(tr("start." + key))
             field.textChanged.connect(self._mark_invalid_names)
-        self.btn_rand = QPushButton(); self.btn_rand.setIcon(qicon("dice", theme.TEXT)); self.btn_rand.setToolTip(tr("start.random_name_tip")); self.btn_rand.clicked.connect(self._random_name)
-        nrow.addWidget(self.btn_rand); ll.addLayout(nrow)
-        ll.addWidget(label(tr("start.country"), "h2"))
-        self.search = QLineEdit(); self.search.setPlaceholderText(tr("start.search")); self.search.setClearButtonEnabled(True)
-        self.search.textChanged.connect(self._filter); ll.addWidget(self.search)
-        self.list = QListWidget(); self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff); ll.addWidget(self.list, 1)
-        lang = i18n.LANG
-        for c in sorted(data.countries.values(), key=lambda c: c["name_ru" if lang == "ru" else "name_en"]):
-            it = QListWidgetItem(f"{c['name_ru' if lang == 'ru' else 'name_en']}   ·   {c['code']}   ·   {stars_text(data.nat_stars(c['code']))}")
-            it.setData(Qt.UserRole, c["code"])
-            ic = flag_icon(c["code"], data)
+            field.textChanged.connect(self._preview)
+            fields.addWidget(label(tr("start." + key), "muted"), 0, idx)
+            fields.addWidget(field, 1, idx)
+        rl.addLayout(fields)
+        rl.addWidget(label(tr("start.citizenship"), "muted"))
+        self.nat_btn = QPushButton(tr("start.pick") + "   ▾")
+        self.nat_btn.setObjectName("picker")
+        self.nat_btn.clicked.connect(self._countries)
+        rl.addWidget(self.nat_btn)
+        self.country_dialog = QDialog(self)
+        self.country_dialog.setWindowTitle(tr("start.citizenship"))
+        self.country_dialog.resize(456, 500)
+        dl = QVBoxLayout(self.country_dialog)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText(tr("start.search"))
+        self.search.setClearButtonEnabled(True)
+        dl.addWidget(self.search)
+        self.list = QListWidget()
+        dl.addWidget(self.list)
+        self.search.textChanged.connect(self._filter)
+        lang = "name_" + i18n.LANG
+        for c in sorted(data.countries.values(), key=lambda c: c[lang]):
+            code = c["code"]
+            it = QListWidgetItem(f"{c[lang]}   ·   {code}   ·   {stars_text(data.nat_stars(code))}")
+            it.setData(Qt.UserRole, code)
+            ic = flag_icon(code, data)
             if ic:
                 it.setIcon(ic)
-            it.setData(Qt.UserRole + 1, f"{c['name_ru']} {c['name_en']} {c['code']}".lower())
-            it.setToolTip(tr("start.nat_stars", s=f"{stars_text(data.nat_stars(c['code']))}  (OVR {data.nat_ovr(c['code']):.0f})"))
+            it.setData(Qt.UserRole + 1, f"{c['name_ru']} {c['name_en']} {code}".lower())
+            it.setToolTip(tr("start.nat_stars", s=f"{stars_text(data.nat_stars(code))}  (OVR {data.nat_ovr(code):.0f})"))
             self.list.addItem(it)
         self.list.itemSelectionChanged.connect(self._sel)
-        self.sel_label = label(tr("start.selected", c=tr("start.none")), "muted"); ll.addWidget(self.sel_label)
-        left.setMinimumWidth(360); body.addWidget(left, 4)
-
-        right = panel(); outer = QVBoxLayout(right); outer.setContentsMargins(18, 16, 18, 16); outer.setSpacing(10)
-        self.player_box = QWidget(); rl = QVBoxLayout(self.player_box); rl.setContentsMargins(0, 0, 0, 0); rl.setSpacing(10)
-        outer.addWidget(self.player_box)
-        rl.addWidget(label(tr("start.position"), "h2"))
-        self.pos_group = QButtonGroup(self); self.pos_group.setExclusive(True)
-        for gkey, plist in POS_GROUPS:
-            rl.addWidget(label(tr("posgrp." + gkey), "muted"))
-            row = QHBoxLayout(); row.setSpacing(8)
-            for ps in plist:
-                nm = tr("pos." + ps); nm = nm.replace(" ", "\n") if len(nm) > 15 else nm
-                b = QPushButton(f"{ps}\n{nm}"); b.setCheckable(True); b.setProperty("posbtn", True)
-                b.clicked.connect(lambda _=False, ps=ps: self._pick_pos(ps)); self.pos_group.addButton(b); row.addWidget(b)
-            row.addStretch(); rl.addLayout(row)
-        # --- ведущая нога и рост
-        rl.addSpacing(6)
-        phys = QHBoxLayout(); phys.setSpacing(28)
-        fcol = QVBoxLayout(); fcol.setSpacing(4); fcol.addWidget(label(tr("start.foot"), "h2"))
-        frow = QHBoxLayout(); self.foot_group = QButtonGroup(self)
-        for i, code in enumerate(("R", "L", "B")):
-            rb = QRadioButton(tr("foot." + code)); rb.setProperty("foot", code); self.foot_group.addButton(rb, i); frow.addWidget(rb)
-            if code == "R": rb.setChecked(True)
-        self.foot_group.buttonToggled.connect(lambda *_: self._upd_phys())
-        frow.addStretch(); fcol.addLayout(frow); phys.addLayout(fcol)
-        hcol = QVBoxLayout(); hcol.setSpacing(4); hcol.addWidget(label(tr("start.height"), "h2"))
+        self.list.itemClicked.connect(self.country_dialog.accept)
+        self.list.itemActivated.connect(self.country_dialog.accept)
+        self.player_box = QWidget()
+        player = QVBoxLayout(self.player_box)
+        player.setContentsMargins(0, 0, 0, 0)
+        player.setSpacing(10)
+        rl.addWidget(self.player_box)
+        player.addWidget(label(tr("start.role"), "muted"))
+        self.pos_btn = QPushButton(tr("web.pick_pos") + "   ▾")
+        self.pos_btn.setObjectName("picker")
+        player.addWidget(self.pos_btn)
+        self.pitch = QDialog(self)
+        self.pitch.setWindowTitle(tr("start.role"))
+        self.pitch.setStyleSheet("QDialog {background:#19483e} QPushButton {background:#13342f; border:1px solid #679785; padding:6px} QPushButton:checked {background:#54edb1; color:#092522}")
+        rows = QGridLayout(self.pitch)
+        self.pos_group = QButtonGroup(self)
+        for row, line in enumerate(PITCH):
+            for col, ps in enumerate(line):
+                b = QPushButton(ps + "\n" + tr("pos." + ps))
+                b.setCheckable(True)
+                b.setProperty("position", ps)
+                b.clicked.connect(lambda checked=False, ps=ps: self._pick_pos(ps))
+                self.pos_group.addButton(b)
+                rows.addWidget(b, row, 1 if len(line) == 1 else col)
+        self.pos_btn.clicked.connect(self.pitch.exec)
         hrow = QHBoxLayout()
-        self.height = QSpinBox(); self.height.setRange(HEIGHT_MIN, HEIGHT_MAX); self.height.setValue(180); self.height.setSuffix(" " + tr("start.cm"))
-        self.height.setMinimumWidth(110); self.height.valueChanged.connect(self._upd_phys); hrow.addWidget(self.height)
-        self.height_typ = label("", "muted"); hrow.addWidget(self.height_typ); hrow.addStretch()
-        hcol.addLayout(hrow); phys.addLayout(hcol, 1)
-        rl.addLayout(phys)
-        self.phys_hint = label("", "muted", True); rl.addWidget(self.phys_hint)
-        self._height_touched = False                 # рост, изменённый вручную, больше не подстраивается под позицию
+        hrow.addWidget(label(tr("start.stature"), "muted"))
+        self.height = QSpinBox()
+        self.height.setRange(HEIGHT_MIN, HEIGHT_MAX)
+        self.height.setValue(180)
+        self.height.setSuffix(" " + tr("start.cm"))
+        self.height.setMinimumWidth(110)
+        self.height_typ = label("", "muted")
+        hrow.addWidget(self.height_typ)
+        hrow.addStretch()
+        hrow.addWidget(self.height)
+        player.addLayout(hrow)
+        self.height_slider = QSlider(Qt.Horizontal)
+        self.height_slider.setRange(HEIGHT_MIN, HEIGHT_MAX)
+        self.height_slider.setValue(180)
+        self.height_slider.valueChanged.connect(self.height.setValue)
+        self.height.valueChanged.connect(self.height_slider.setValue)
+        self._height_touched = False
         self.height.valueChanged.connect(lambda _: setattr(self, "_height_touched", True))
-        self._upd_phys()
-        # --- карьера тренера: возраст начала
-        self.coach_box = QWidget(); cl = QVBoxLayout(self.coach_box); cl.setContentsMargins(0, 0, 0, 0); cl.setSpacing(10)
-        cl.addWidget(label(tr("start.coach_age"), "h2"))
-        arow = QHBoxLayout()
-        self.coach_age = QSpinBox(); self.coach_age.setRange(COACH_START_MIN, COACH_START_MAX); self.coach_age.setValue(COACH_START_DEFAULT)
-        self.coach_age.setSuffix(" " + tr("start.years")); self.coach_age.setMinimumWidth(110); arow.addWidget(self.coach_age); arow.addStretch()
-        cl.addLayout(arow)
+        self.height.valueChanged.connect(self._upd_phys)
+        player.addWidget(self.height_slider)
+        player.addWidget(label(tr("start.leg"), "muted"))
+        frow = QHBoxLayout()
+        self.foot_group = QButtonGroup(self)
+        for code in ("R", "L", "B"):
+            b = QPushButton(tr("foot." + code))
+            b.setProperty("foot", code)
+            b.setCheckable(True)
+            b.setChecked(code == "R")
+            self.foot_group.addButton(b)
+            frow.addWidget(b)
+        self.foot_group.buttonToggled.connect(self._upd_phys)
+        player.addLayout(frow)
+        self.phys_hint = label("", "muted", True)
+        player.addWidget(self.phys_hint)
+        self.coach_box = QWidget()
+        cl = QVBoxLayout(self.coach_box)
+        cl.setContentsMargins(0, 0, 0, 0)
+        cl.addWidget(label(tr("start.age"), "muted"))
+        self.coach_age = QSpinBox()
+        self.coach_age.setRange(COACH_START_MIN, COACH_START_MAX)
+        self.coach_age.setValue(COACH_START_DEFAULT)
+        self.coach_age.setSuffix(" " + tr("start.years"))
+        cl.addWidget(self.coach_age)
         cl.addWidget(label(tr("start.coach_hint"), "muted", True))
-        self.coach_box.setVisible(False); outer.addWidget(self.coach_box)
-        outer.addStretch()
-        self.btn_next = QPushButton(tr("start.next")); self.btn_next.setObjectName("primary"); self.btn_next.setEnabled(False)
-        self.btn_next.clicked.connect(self._go); outer.addWidget(self.btn_next, 0, Qt.AlignRight)
-        body.addWidget(right, 7)
+        rl.addWidget(self.coach_box)
+        rl.addStretch()
+        self.btn_next = QPushButton()
+        self.btn_next.setObjectName("primary")
+        self.btn_next.clicked.connect(self._go)
+        rl.addWidget(self.btn_next)
+        if draft:
+            self.first.setText(draft["first"])
+            self.last.setText(draft["last"])
+            self.coach_age.setValue(draft["age"])
+            self.height.setValue(draft["height"])
+            self._height_touched = draft["touched"]
+            for i in range(self.list.count()):
+                if self.list.item(i).data(Qt.UserRole) == draft["nat"]:
+                    self.list.setCurrentRow(i)
+                    break
+            for b in self.foot_group.buttons():
+                b.setChecked(b.property("foot") == draft["foot"])
+            for b in self.pos_group.buttons():
+                if b.property("position") == draft["pos"]:
+                    b.click()
+        self._set_mode(mode)
+        self._upd_phys()
+
+    def draft(self):
+        return dict(first=self.first.text(), last=self.last.text(), nat=self.nat, pos=self.pos,
+                    age=self.coach_age.value(), height=self.height.value(), touched=self._height_touched, foot=self.foot())
+
+    def _countries(self):
+        self.search.clear()
+        self.search.setFocus()
+        self.country_dialog.exec()
 
     def _set_mode(self, mode):
-        """Переключение «карьера игрока» / «карьера тренера»: имя и страна общие, справа - позиция и физика или возраст тренера."""
         self.mode = mode
         coach = mode == "coach"
-        self.player_box.setVisible(not coach); self.coach_box.setVisible(coach)
-        self.heading.setText(tr("start.heading_coach" if coach else "start.heading"))
-        self.name_label.setText(tr("start.name_coach" if coach else "start.name"))
+        self.player_box.setVisible(not coach)
+        self.coach_box.setVisible(coach)
+        self.heading.setText(tr("start.mode_" + mode))
         self.btn_next.setText(tr("start.coach_go" if coach else "start.next"))
         self._upd()
+
+    def _preview(self):
+        coach = self.mode == "coach"
+        surname = report_name(self.last.text().strip())
+        self.outfit.show_kit(coach, surname, self.pos)
+        name = report_name(self.player_name()) or tr("start.name_default_coach" if coach else "start.name_default")
+        self.preview_name.setToolTip(escape(name))
+        self.preview_name.setText(self.preview_name.fontMetrics().elidedText(name, Qt.ElideRight, 430))
+        pm = flag_pixmap(self.nat, self.d, 16)
+        self.preview_flag.setVisible(bool(pm))
+        if pm:
+            self.preview_flag.setPixmap(pm)
+        nation = self.d.country_name(self.nat, i18n.LANG) if self.nat else ""
+        role = tr("menu.coach_role") if coach else self.pos
+        self.preview_country.setText(" · ".join(filter(None, (nation, role))))
+
 
     def _filter(self, text):
         t = text.strip().lower()
@@ -180,42 +297,32 @@ class StartPage(QWidget):
         its = self.list.selectedItems()
         self.nat = its[0].data(Qt.UserRole) if its else None
         if self.nat:
-            self.sel_label.setText(tr("start.selected", c=self.d.country_name(self.nat, i18n.LANG)) + "   ·   " +
-                                   tr("start.nat_stars", s=stars_text(self.d.nat_stars(self.nat))))
+            self.nat_btn.setIcon(its[0].icon())
+            self.nat_btn.setText(self.d.country_name(self.nat, i18n.LANG) + "   " + stars_text(self.d.nat_stars(self.nat)) + "   ▾")
         self._upd()
 
     def _pick_pos(self, ps):
         self.pos = ps
-        if not self._height_touched:                     # пока рост не трогали, он следует за позицией (типичный рост)
-            self.height.blockSignals(True); self.height.setValue(TYPICAL_HEIGHT[ps]); self.height.blockSignals(False)
-        self._upd(); self._upd_phys()
+        self.pos_btn.setText(pos_text(ps) + "   ▾")
+        if not self._height_touched:
+            self.height.setValue(TYPICAL_HEIGHT[ps])
+            self._height_touched = False
+        self._upd()
+        self._upd_phys()
+        self.pitch.accept()
 
     def foot(self):
         b = self.foot_group.checkedButton()
         return b.property("foot") if b else "R"
 
     def _upd_phys(self, *_):
-        """Подсказка: что дают выбранные нога и рост на этой позиции."""
-        if not self.pos:
-            self.height_typ.setText(""); self.phys_hint.setText(tr("start.phys_pick_pos")); return
-        typ = TYPICAL_HEIGHT[self.pos]
-        self.height_typ.setText(tr("start.height_typ", h=typ))
-        dh = self.height.value() - typ
-        notes = [tr("phys.tall" if dh >= 4 else "phys.short" if dh <= -4 else "phys.avg")]
-        if dh >= 4 and self.pos in ("ST", "CF", "CB", "CDM"):
-            notes.append(tr("phys.headers"))
-        if self.pos == "GK" and abs(dh) >= 4:
-            notes[-1] = tr("phys.gk_tall" if dh > 0 else "phys.gk_short")
-        f = self.foot()
-        if self.pos in LEFT_SIDE + RIGHT_SIDE:
-            natural = (self.pos in LEFT_SIDE) == (f == "L")
-            notes.append(tr("phys.both_wing" if f == "B" else "phys.natural" if natural else "phys.inverted"))
-        elif f == "B":
-            notes.append(tr("phys.both_center"))
-        self.phys_hint.setText(" ".join(notes))
+        hint, typ = physique(self.pos, self.foot(), self.height.value())
+        self.height_typ.setText(typ)
+        self.phys_hint.setText(hint)
 
     def _upd(self):
         self.btn_next.setEnabled(bool(self.nat and (self.pos or self.mode == "coach")))
+        self._preview()
 
     def _random_name(self):
         """Имя и фамилия, типичные для выбранной страны (те же списки, что у молодых звёзд мира)."""
@@ -506,19 +613,15 @@ def cup_path_html(x, d, me, season=None, sections=()):
     return title + body
 
 def details_html(c, d, s, sections=()):
-    """Полные таблицы сезона под сводкой: слева таблица лиги, справа путь в кубках и еврокубках."""
+    """Таблица лиги и путь в каждом кубке на всю ширину вкладки."""
     comps = s.get("comps") or []
     me = s["club"]
     lg = [league_table_html(x, d, me, s) for x in comps if x["code"] in ("league", "youth") and not x.get("senior")]
     cups = [cup_path_html(x, d, me, s, sections) for x in comps if x["code"] not in ("league", "youth") and (x["result"].get("path") or x["result"].get("vs") or x.get("table"))]
-    lg, cups = [h for h in lg if h], [h for h in cups if h]
-    if not lg and not cups:
-        return ""
-    return ("<table width='100%' cellspacing='0' cellpadding='0' style='margin-top:6px;'><tr>"
-            f"<td width='55%' valign='top'>{''.join(lg)}</td><td width='45%' valign='top'>{''.join(cups)}</td></tr></table>")
+    return "".join(lg + cups)
 
-def award_breakdown_html(top, heading=True):
-    lines = award_breakdown_lines(top)
+def award_breakdown_html(top, heading=True, limit=5):
+    lines = award_breakdown_lines(top, limit)
     if not lines:
         return ""
     title = f"<div style='margin-top:6px; font-weight:700'>{tr('vote.breakdown')}</div>" if heading else ""
@@ -532,12 +635,12 @@ def _section_link(key, title, sections, prefix=""):
 
 def voting_html(b, d, sections):
     if not b.get("ballots"):
-        return award_breakdown_html(b["top"])
+        return award_breakdown_html(b["top"], limit=10)
     year = b["year"]
     score, results, jury = f"score:{year}", f"results:{year}", f"jury:{year}"
     h = [_section_link(score, tr("vote.breakdown"), sections)]
     if score in sections:
-        h.append(_caption(escape(tr("vote.explain"))) + award_breakdown_html(b["top"], heading=False))
+        h.append(_caption(escape(tr("vote.explain"))) + award_breakdown_html(b["top"], heading=False, limit=10))
     h.append(_section_link(results, tr("vote.results"), sections))
     if results in sections:
         h.append(_caption(escape(voting_rules(b))))
@@ -680,7 +783,7 @@ class ReportPage(QWidget):
         if b := s.get("ballon"):
             h.append(image("report/ballon.png", 30, 30) + f"<b>{tr('bdo.title', y=b['year'])}</b>")
             rows = []
-            for i, x in enumerate(b["top"][:3], 1):
+            for i, x in enumerate(b["top"][:5], 1):
                 name = flag(d, x.get("nat")) + escape(report_name(x["name"]))
                 rows.append(_row([(i, "left", theme.GOLD, True), (name, "left", None, True),
                                   (_club_name(d, x["club"]), "left", None, False), (x.get("votes", ""), "right", theme.GOLD, True)],
@@ -745,7 +848,7 @@ class ReportPage(QWidget):
 
     @staticmethod
     def ballon_html(b, d, sections=()):
-        """Плашка Золотого мяча: победитель и тройка; ваше место; кто впереди, если вы во второй или третий."""
+        """Первая десятка «Золотого мяча» и место игрока или футболистов своего клуба."""
         coach = b.get("coach")                     # карьера тренера: «me» - игрок вашего клуба
         sm = lambda v, a="left", c=None, bold=False: (f"<td style='padding:2px 6px; text-align:{a};" + (f" color:{c};" if c else "") +
                                                       (" font-weight:700;" if bold else "") + f"'>{v}</td>")
@@ -756,7 +859,7 @@ class ReportPage(QWidget):
         rows = [f"<tr>{head}</tr>"]
         for i, x in enumerate(b["top"], 1):
             me = x.get("me")
-            if i > (10 if coach else 5) and not me:    # топ-5 и ваша строка, если вы в первой десятке (тренеру - десятка)
+            if i > 10 and not me:
                 continue
             col = theme.GOLD if me else (theme.TEXT if i <= 3 else None)
             country = flag(d, x["nat"]) + escape(d.country_name(x["nat"], i18n.LANG))

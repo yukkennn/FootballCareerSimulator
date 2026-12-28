@@ -13,9 +13,6 @@ from ..season_view import attributes, badge_file, league_title, national_rows, n
 from .parts import esc, flag, logo
 
 BALLON = '<img class="competition-icon ballon-icon" alt="" src="assets/report/ballon.png">'
-BRAND = ('<span class="report-brand" aria-label="Football Career Simulator">'
-         '<svg viewBox="0 0 28 24" fill="currentColor" aria-hidden="true">'
-         '<path d="M9 1H28L25 7H6ZM4.5 10H21L18 16H12L8 23H0Z"/></svg>FCS</span>')
 
 
 def _badge(code, s, d, fallback=""):
@@ -74,7 +71,13 @@ def _tr(cells, cls="", stripe=None):
     style = f' style="--stripe:{stripe}"' if stripe else ""
     return f'<tr class="{cls}"{style}>' + "".join(f"<td>{c}</td>" for c in cells) + "</tr>"
 
-def league_table_html(x, d, me, season=None, preview=False):
+def _record(w, draw, loss, full):
+    if not full:
+        return f"{w}-{draw}-{loss}"
+    return f'<span class="wdl"><span>{w}</span><span>{draw}</span><span>{loss}</span></span>'
+
+
+def league_table_html(x, d, me, season=None, preview=False, full=False):
     t = x.get("table")
     if not t:
         return ""
@@ -86,7 +89,10 @@ def league_table_html(x, d, me, season=None, preview=False):
             continue
         cid, w, dr, l, gf, ga, pts = record
         cls = "me" if cid == me else ("first" if i == 1 else "")
-        cells = [i, _club(d, cid), w + dr + l, f"{w}-{dr}-{l}", f"{gf}:{ga}", f"<b>{pts}</b>"]
+        cells = [i, _club(d, cid), w + dr + l, _record(w, dr, l, full), f"{gf}:{ga}"]
+        if full:
+            cells.append(f"{gf - ga:+d}" if gf != ga else "0")
+        cells.append(f"<b>{pts}</b>")
         dest = destinations.get(cid, {})
         labels = league_labels(dest)
         if destinations:
@@ -99,19 +105,25 @@ def league_table_html(x, d, me, season=None, preview=False):
         rows.append(_tr(cells, cls, theme.LEAGUE_COLORS[labels[0][0]] if labels else None))
     r = x["result"]
     cap = tr("tbl.league_caption", r=r["rank"], n=r["n"], pts=r["pts"])
-    head = ["#", tr("col.club"), tr("tbl.p"), f'{tr("tbl.w")}-{tr("tbl.d")}-{tr("tbl.l")}', tr("tbl.goals"), tr("tbl.pts")]
+    head = ["#", tr("col.club"), tr("tbl.p"), _record(tr("tbl.w"), tr("tbl.d"), tr("tbl.l"), full), tr("tbl.goals")]
+    if full:
+        head.append("+/−")
+    head.append(tr("tbl.pts"))
     note = ""
     if destinations:
         head.append(tr("tbl.forecast" if x.get("provisional") else "tbl.next"))
         if x.get("provisional"):
             note = f'<div class="cap">{esc(tr("tbl.provisional"))}</div>'
     badge = _badge(x["code"], season, d) if season else ""
+    table = _table(head, rows, "league routes" if destinations else "league")
     if preview:
-        return (f'<div class="standings">{_table(head, rows, "league routes" if destinations else "league")}'
-                + _jump("tables", tr("season.all") + svg("next")) + '</div>')
+        return f'<div class="standings">{table}' + _jump("tables", tr("season.all") + svg("next")) + '</div>'
     title = league_title(x, season, d, flag((season or {}).get("league_country"), d))
+    if full:
+        return (f'<div class="standings full-league"><div class="table-title"><b>{badge}{title}</b>'
+                f'<strong class="{"gold" if r["rank"] == 1 else "ok"}">{esc(cap)}</strong></div>{note}{table}</div>')
     return (f'<details class="sub dopen standings"><summary>{badge}{title} · <span class="{"gold" if r["rank"] == 1 else "muted"}">{esc(cap)}</span></summary>'
-            + note + _table(head, rows, "league routes" if destinations else "league") + "</details>")
+            + note + table + "</details>")
 
 def _stage_table_html(x, d, me):
     t, r = x.get("table"), x["result"]
@@ -146,26 +158,34 @@ def cup_path_html(x, d, me, season):
             else:
                 mark = f'<span class="bad">{esc(tr("tbl.out"))}</span>'
             rows.append(_tr([esc(stage(p["stage"]).capitalize()), _club(d, p["vs"]), esc(score_text(p["score"])), mark]))
-        body += _table([tr("tbl.round"), tr("tbl.opponent"), tr("tbl.score"), ""], rows, "path")
+        body += _table([tr("tbl.round"), tr("tbl.opponent"), tr("tbl.score"), ""], rows, "path cup-path")
     won = r.get("stage") == "W"
     res = esc(club_result(x, d))
-    return (f'<details class="sub dopen"><summary>{_badge(x["code"], season, d)}{esc(lang_name(x))} · <span class="{"gold" if won else "muted"}">{res}</span></summary>'
-            + body + "</details>")
+    return (f'<div class="table-title"><b>{_badge(x["code"], season, d)}{esc(lang_name(x))}</b>'
+            f'<strong class="{"gold" if won else "muted"}">{res}</strong></div>{body}')
 
 def details_html(d, s):
     comps = s.get("comps") or []
     me = s["club"]
-    lg = [league_table_html(x, d, me, s) for x in comps if x["code"] in ("league", "youth") and not x.get("senior")]
-    cups = [cup_path_html(x, d, me, s) for x in comps if x["code"] not in ("league", "youth") and (x["result"].get("path") or x["result"].get("vs") or x.get("table"))]
-    lg, cups = [p for p in lg if p], [p for p in cups if p]
-    if not lg and not cups:
+    leagues = [x for x in comps if x["code"] in ("league", "youth") and not x.get("senior") and x.get("table")]
+    cups = [x for x in comps if x["code"] not in ("league", "youth") and (x["result"].get("path") or x["result"].get("vs") or x.get("table"))]
+    if not leagues and not cups:
         return ""
-    # на широком экране: таблица лиги слева, кубки справа (как в десктопной версии)
-    return (f'<div class="blk s-full"><div class="bh">{esc(tr("web.details"))}</div>'
-            f'<div class="dt"><div class="dt-l">{"".join(lg)}</div><div class="dt-r">{"".join(cups)}</div></div></div>')
+    buttons, panels = [], []
+    for i, x in enumerate(leagues + cups):
+        is_league = i < len(leagues)
+        title = s.get("league_name") if x["code"] == "league" else None
+        buttons.append(f'<button type="button" data-tournament="{i}" aria-pressed="{str(i == 0).lower()}">'
+                       f'{_badge(x["code"], s, d)}{esc(title or lang_name(x))}</button>')
+        table = league_table_html(x, d, me, s, full=True) if is_league else cup_path_html(x, d, me, s)
+        panels.append(f'<div class="blk" data-tournament-panel="{i}"{"" if i == 0 else " hidden"}>{table}</div>')
+    if len(panels) == 1:
+        return panels[0]
+    return (f'<div class="tournament-nav" role="group" aria-label="{esc(tr("web.details"))}">'
+            f'{"".join(buttons)}</div>{"".join(panels)}')
 
-def award_breakdown_html(top):
-    lines = award_breakdown_lines(top)
+def award_breakdown_html(top, limit=5):
+    lines = award_breakdown_lines(top, limit)
     if not lines:
         return ""
     items = "".join(f'<div><b>{esc(label)}</b><div class="muted small">{"<br>".join(map(esc, detail.splitlines()))}</div></div>'
@@ -196,7 +216,7 @@ def ballon_html(b, d):
     coach = b.get("coach")                         # карьера тренера: «me» - игрок вашего клуба
     for i, x in enumerate(b["top"], 1):
         me = x.get("me")
-        if i > (10 if coach else 5) and not me:
+        if i > 10 and not me:
             continue
         who = report_name(x["name"])
         country = esc(d.country_name(x["nat"], i18n.LANG))
@@ -223,7 +243,7 @@ def ballon_html(b, d):
     head = ["#", tr("bdo.col_player"), tr("bdo.col_pos"), tr("col.go"), tr("col.a")]
     if b.get("ballots"):
         head.append(tr("vote.points"))
-    breakdown = award_breakdown_html(b["top"])
+    breakdown = award_breakdown_html(b["top"], limit=10)
     return (f'<div class="ballon"><div class="gold b">{BALLON}{esc(tr("bdo.title", y=b["year"]))}</div>'
             f'{_table(head, rows, "bdo")}{foot}{breakdown}{voting_html(b, d)}</div>')
 
@@ -231,28 +251,27 @@ def season_winners_html(s, d):
     rows = list(season_winner_names(s, d))
     if not rows:
         return ""
-    def row(entry):
+    def row(entry, featured=False):
         code, competition, winner, national, country, federation = entry
         if country:
             mark = _badge(code, s, d, flag(country, d))
         else:
             mark = _badge(code, s, d, f'<span class="winner-federation">{esc(federation)}</span>')
         name = flag(winner, d) + esc(d.country_name(winner, i18n.LANG)) if national else _club(d, winner)
-        return _tr([f'<span class="world-name"><span>{mark}</span>{esc(competition)}</span>',
-                    f'<b class="world-team {"nat" if national else "gold"}">{name}</b>'])
+        title = f'<span class="world-name"><span>{mark}</span>{esc(competition)}</span>'
+        team = f'<b class="world-team {"nat" if national else "gold"}">{name}</b>'
+        return f'<div>{title}{team}</div>' if featured else _tr([title, team])
 
     leagues = [entry for entry in rows if entry[0] in d.leagues]
-    preview = [row(entry) for entry in rows if entry[0] in FEATURED_WINNERS]
+    preview = [row(entry, featured=True) for entry in rows if entry[0] in FEATURED_WINNERS]
     remaining = [row(entry) for entry in rows if entry[0] not in FEATURED_WINNERS and entry[0] not in d.leagues]
-    body = f'<table class="tbl path winner-rows"><tbody>{"".join(preview)}</tbody></table>' if preview else ""
+    body = _card(tr("report.winners"), f'<div class="world-featured">{"".join(preview)}</div>') if preview else ""
     if leagues:
-        champions = [_tr([f'<span class="world-name">{_badge(code, s, d)}<span>{_nation(d, country)}'
-                          f'<small>{esc(league)}</small></span></span>',
+        champions = [_tr([f'<span class="world-name">{_badge(code, s, d)}<span class="world-league">'
+                          f'<span>{_nation(d, country)}</span><small>{esc(league)}</small></span></span>',
                           f'<b class="world-team gold">{_club(d, cid)}</b>'])
                      for code, league, cid, _, country, _ in leagues]
-        body = (f'<div class="report-pair"><div class="blk"><div class="bh">{esc(tr("report.winners"))}</div>{body}</div>'
-                f'<div class="blk"><div class="bh">{tr("season.leagues")}</div>'
-                f'<table class="tbl path winner-rows"><tbody>{"".join(champions)}</tbody></table></div></div>')
+        body += _card(tr("season.leagues"), f'<table class="tbl path winner-rows"><tbody>{"".join(champions)}</tbody></table>')
     if remaining:
         body += (f'<details class="sub"><summary>{esc(tr("report.all_winners"))}</summary>'
                  f'{_table([esc(tr("col.comp")), esc(tr("report.winner"))], remaining, "path winner-rows")}</details>')
@@ -361,7 +380,7 @@ def podium(b, d):
     if not b or not b.get("top"):
         return ""
     rows = []
-    for i, x in enumerate(b["top"][:3], 1):
+    for i, x in enumerate(b["top"][:5], 1):
         nation = _nation(d, x["nat"]) if x.get("nat") in d.countries else ""
         title = esc(d.clubs.get(x["club"], {}).get("name", ""))
         mark = logo(d.clubs[x["club"]], 28) if x["club"] in d.clubs else ""

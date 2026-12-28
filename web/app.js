@@ -44,6 +44,8 @@ function collectForm() {
 const wide = matchMedia("(min-width: 1000px)");
 function draw(html) {
   root.innerHTML = html;
+  const language = root.querySelector(".start-tools [data-act=lang]");
+  if (language) document.documentElement.lang = language.textContent.trim().toLowerCase();
   if (wide.matches) root.querySelectorAll("details.dopen").forEach((el) => { el.open = true; });
   if (root.querySelector("#ai-settings")) settingsFill();
 }
@@ -58,6 +60,15 @@ function selectReportTab(report, key) {
     tab.setAttribute("aria-pressed", String(tab.dataset.seasonTab === key));
   });
   return panel;
+}
+
+function selectTournament(report, key) {
+  report.querySelectorAll("[data-tournament]").forEach(button => {
+    button.setAttribute("aria-pressed", String(button.dataset.tournament === key));
+  });
+  report.querySelectorAll("[data-tournament-panel]").forEach(panel => {
+    panel.hidden = panel.dataset.tournamentPanel !== key;
+  });
 }
 
 // --- дневник сезона: Python готовит задание (res.llm), нейросеть пишет, результат сохраняется в сезоне (story_save)
@@ -75,9 +86,16 @@ async function writeStory(job) {
 let autoRunning = false;
 function redrawKeepScroll() {
   const y = window.scrollY;
-  const tabs = Array.from(root.querySelectorAll('.report-tab[aria-pressed="true"]'), el => el.dataset.seasonTab);
+  const tabs = Array.from(root.querySelectorAll("[data-season]"), report => ({
+    tab: report.querySelector('.report-tab[aria-pressed="true"]')?.dataset.seasonTab,
+    tournament: report.querySelector('[data-tournament][aria-pressed="true"]')?.dataset.tournament,
+  }));
   draw(app.render());
-  root.querySelectorAll("[data-season]").forEach((report, index) => selectReportTab(report, tabs[index]));
+  root.querySelectorAll("[data-season]").forEach((report, index) => {
+    const saved = tabs[index];
+    if (saved?.tab) selectReportTab(report, saved.tab);
+    if (saved?.tournament) selectTournament(report, saved.tournament);
+  });
   window.scrollTo(0, y);
 }
 async function runAuto() {
@@ -177,7 +195,21 @@ function partial(name) {
     const el = root.querySelector(`input[name="${k}"]`);
     if (el) { el.value = v; updateNameValidity(el); }
   }
+  if (name === "random_name") updateProfileName();
   if (res.save) syncfs(false);
+}
+
+function updateProfileName() {
+  const preview = root.querySelector("[data-full-name]");
+  if (!preview) return;
+  if (root.querySelector(".a-name input[aria-invalid]") && !root.querySelector('.a-name input[aria-invalid=true]'))
+    document.getElementById("toast").hidden = true;
+  const first = root.querySelector("input[name=first]").value.trim();
+  const last = root.querySelector("input[name=last]").value.trim();
+  preview.textContent = app.report_name((first + " " + last).trim()) || preview.dataset.empty;
+  preview.title = preview.textContent;
+  const shirt = root.querySelector("[data-surname]");
+  if (shirt) shirt.textContent = app.report_name(last);
 }
 
 async function download(d) {
@@ -195,6 +227,32 @@ async function download(d) {
 
 // --- события
 root.addEventListener("click", (e) => {
+  const picker = e.target.closest("[data-picker]");
+  if (picker) {
+    const dialog = root.querySelector("#" + picker.dataset.picker + "-picker");
+    const search = dialog.querySelector("input[type=search]");
+    if (search) {
+      search.value = "";
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    dialog.showModal();
+    dialog.querySelector("input:checked")?.closest("label").scrollIntoView({ block: "nearest" });
+    return;
+  }
+  const dialog = e.target.closest(".v-start dialog");
+  if (dialog) {
+    if (e.target.closest("[data-dismiss]") || e.target.matches("input[type=radio]")) dialog.close();
+    else if (e.target === dialog) {
+      const r = dialog.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close();
+    }
+    return;
+  }
+  const tournament = e.target.closest("[data-tournament]");
+  if (tournament) {
+    selectTournament(tournament.closest("[data-season]"), tournament.dataset.tournament);
+    return;
+  }
   const tab = e.target.closest("[data-season-tab]");
   if (tab) {
     const report = tab.closest("[data-season]");
@@ -245,6 +303,7 @@ function updateNameValidity(el) {
 root.addEventListener("input", (e) => {
   const el = e.target;
   updateNameValidity(el);
+  if (el.matches(".a-name input")) updateProfileName();
   if (el.dataset.live) { const t = root.querySelector(el.dataset.live); if (t) t.textContent = el.value; }
   if (el.dataset.filter) {
     const q = el.value.trim().toLowerCase();

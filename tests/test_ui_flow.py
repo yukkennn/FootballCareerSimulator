@@ -22,12 +22,17 @@ def run(lang="ru", shots=False):
     def snap(name):
         app.processEvents()
         if shots: w.grab().save(str(out / f"{name}.png"))
+    snap("0_menu")
+    w.page.create.emit("player")
     st = w.page; assert isinstance(st, pages.StartPage)
     snap("1_start")
     st.search.setText("kaz" if lang == "en" else "каз")
     visible = [i for i in range(st.list.count()) if not st.list.item(i).isHidden()]
     assert visible, "поиск ничего не нашёл"
-    st.list.setCurrentRow(visible[0]); st.pos_group.buttons()[-1].click()
+    st.list.setCurrentRow(visible[0])
+    assert len(st.pos_group.buttons()) == 13
+    next(b for b in st.pos_group.buttons() if b.property("position") == "ST").click()
+    assert st.pos == "ST" and st.outfit.pos == "ST" and st.preview_flag.pixmap() is not None
     assert st.btn_next.isEnabled(); snap("1b_start_filled")
     st.btn_next.click()
     assert w.page is st and st.first.styleSheet() and st.last.styleSheet()

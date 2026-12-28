@@ -89,9 +89,9 @@ def country_ballots(b, d):
         choices = [b["top"][place - 1] for place in b["ballots"][country]]
         yield country, d.country_name(country, i18n.LANG), tr("jury." + b["jury"][country]), list(zip(choices, POINTS))
 
-def award_breakdown_lines(top):
+def award_breakdown_lines(top, limit=5):
     lines = []
-    for place, entry in enumerate(top[:5], 1):
+    for place, entry in enumerate(top[:limit], 1):
         parts = entry.get("parts")
         if not parts:
             continue

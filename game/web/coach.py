@@ -12,7 +12,7 @@ from ..icons import svg
 from .parts import esc, btn, logo, club_card, kv, flag
 from ..names import report_name
 from .report import (league_table_html, details_html, ballon_html, season_winners_html,
-                     award_breakdown_html, club_qualification_html, dashboard, metrics, _jump, _card, _badge, BRAND)
+                     award_breakdown_html, club_qualification_html, dashboard, metrics, _jump, _card, _badge)
 
 POS_ORDER = ["GK", "CB", "LB", "RB", "CDM", "CM", "CAM", "LM", "RM", "LW", "RW", "CF", "ST"]
 # сортировка рынка: (ключ, номер столбца как в десктопной версии, по убыванию)
@@ -822,7 +822,7 @@ class CoachScreens:
         rec = self.ctx["rec"]
         key = f"c:{len(self.career.coach['seasons']) - 1}"
         return self.screen(esc(tr("creport.title", s=rec["season"])), coach_season_html(self.career, self.d, rec),
-                           btn(esc(tr("report.continue")), "creport_done", kind="primary"), left=BRAND, right=self.diary_btn(key))
+                           btn(esc(tr("report.continue")), "creport_done", kind="primary"), right=self.diary_btn(key))
 
     def a_creport_done(self, _):
         st = self.career.status

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 35 300 290">
+<defs>
+  <linearGradient id="jacket">
+    <stop stop-color="#131f2e"/><stop offset=".25" stop-color="#435970"/>
+    <stop offset=".65" stop-color="#1a2b40"/><stop offset=".9" stop-color="#3c5064"/><stop offset="1" stop-color="#16202d"/>
+  </linearGradient>
+  <linearGradient id="shirt" x2=".6" y2="1">
+    <stop stop-color="#fff"/><stop offset=".5" stop-color="#e5edf1"/><stop offset=".77" stop-color="#acbdc7"/><stop offset="1" stop-color="#fcffff"/>
+  </linearGradient>
+</defs>
+<path d="M110 41L48 64Q28 72 23 125L6 295l39 5 26-132-6 145h170l-6-145 26 132 39-5-17-170q-5-53-25-61l-62-23z" fill="url(#jacket)"/>
+<path d="M110 41l40 170 40-170z" fill="url(#shirt)"/>
+<path d="M150 68l-17 16 12 14-13 101 18 27 18-27-13-101 12-14z" fill="#128758"/>
+<path d="M110 41l40 27-28 30zm80 0l-40 27 28 30z" fill="#fff"/>
+<path d="M110 41L75 77l26 10-16 10 65 129zm80 0l35 36-26 10 16 10-65 129z" fill="#34495e" stroke="#506477" stroke-width="1.5"/>
+<path d="M192 146l19-8 13 6" fill="#e4f3eb"/><path d="M188 148l38-4" stroke="#132234" stroke-width="5"/>
+<path d="M150 226v82" stroke="#112337" stroke-width="2"/><circle cx="144" cy="235" r="5" fill="#091826"/><circle cx="144" cy="271" r="5" fill="#091826"/>
+</svg>

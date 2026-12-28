@@ -47,7 +47,7 @@ rebuilding does not touch them. If the game crashes, the error text is written t
 macOS / Linux: `./run.sh`.
 
 ## How to play
-1. Choose a nationality (search across 211 FIFA countries; each national team shows its strength as 1 to 5 stars), a position and how often you can choose a transfer (every 1, 2 or 3 years).
+1. Choose **Player career** in the main menu. Enter your name and search for a country. Each national team has a rating of 1 to 5 stars. Open **Position** to pick one of 13 roles on the pitch, then choose your height and preferred foot.
 2. Look at your starting attributes (you can "Reroll" them) and pick an academy from 3-5 options. The academy is usually from your country,
    with a 1-in-10 chance of a foreign one; if your country has no league in the database, this is stated plainly: "a team from another league".
 3. Press "Play". After each period you get a report for every competition separately: league, cup, super cup, Champions League, Europa League,
@@ -55,7 +55,7 @@ macOS / Linux: `./run.sh`.
    (qualifying, play-offs, final tournament, Nations League), trophies and individual awards. Then 1-5 club offers with transfer fees.
 4. In the academy (ages 15-17) you play in the U-18 youth league; first-team results are shown only if you were called up for a cup or given a debut.
 5. The career ends by itself at 40. The "Retire" button is on the career screen and on the offers screen, and you can press it at any time.
-6. The game saves itself after every period (folder `~/.football_career_sim/saves`); load a save with the button on the start screen.
+6. The game saves automatically after each period. Choose **Continue** to resume the latest career or **My careers** to open another one. Desktop saves are in `~/.football_career_sim/saves`.
    Saves from the previous version still open: club strengths are taken from the new database.
 
 The language (Russian / English) can be switched on the start screen.
@@ -109,7 +109,7 @@ England, Spain, Italy, Germany and France have multiple playable divisions. Thei
 
 ## Season reports and competitions
 
-The **Overview** tab shows club results and the Ballon d’Or podium for players. Coaches see the board's verdict and the league leaders, with their own team always included. **Tables** opens the full standings and cup ties. **Awards** includes the voting details. **World** shows major tournament winners and league champions. Expand **All winners** for the remaining competitions.
+The **Overview** tab shows club results and the top five Ballon d’Or nominees for players. Coaches see the board's verdict and the league leaders, with their own team always included. **Tables** opens the full standings and cup ties. On the web, select a competition to see its table or match results. **Awards** shows the Ballon d’Or top ten and voting details. **World** shows major tournament winners and league champions. Expand **All winners** for the remaining competitions.
 
 In a player career, **Stats** compares six attributes at the start and end of each season, with a separate set for goalkeepers. Earlier saves have no attribute history for seasons already played. **National team** separates your appearances from the team's results. The two match counts show your appearances and the total number of games the team played.
 
@@ -233,7 +233,7 @@ Python для этого не нужен: папку `dist\FootballCareerSim` ц
 macOS / Linux: `./run.sh`.
 
 ## Как играть
-1. Выберите национальность (поиск по 211 странам FIFA, у каждой сборной видна её сила в звёздах от 1 до 5), позицию и частоту выбора перехода (1, 2 или 3 года).
+1. В главном меню выберите **«Карьера игрока»**. Введите имя и фамилию, найдите страну в поле **«Гражданство»**. Рядом со страной указана сила сборной от 1 до 5 звёзд. Откройте **«Позицию»** и выберите одно из 13 амплуа на схеме поля. Укажите рост и рабочую ногу.
 2. Посмотрите стартовые характеристики (можно «Перегенерировать»), выберите академию из 3-5 вариантов. Академия обычно из вашей страны,
    с шансом 1/10 зарубежная; если в вашей стране нет лиги в базе, это честно подписано: «команда из другого чемпионата».
 3. Нажимайте «Сыграть». После каждого периода отчёт по каждому турниру отдельно: лига, кубок, суперкубок, Лига чемпионов, Лига Европы,
@@ -241,7 +241,7 @@ macOS / Linux: `./run.sh`.
    Лига наций), трофеи и индивидуальные награды. Затем 1-5 предложений клубов с ценой.
 4. В академии (15-17 лет) вы играете в молодёжной лиге U-18; результаты основной команды показываются, только если вас вызвали на кубок или дали дебютировать.
 5. Карьера заканчивается сама в 40 лет. Кнопка «Завершить карьеру» есть на экране карьеры и на экране предложений, нажать её можно в любой момент.
-6. Игра сохраняется сама после каждого периода (папка `~/.football_career_sim/saves`), загрузка кнопкой на стартовом экране.
+6. Игра сохраняется после каждого периода. Нажмите **«Продолжить»** для возврата к последней карьере или откройте **«Мои карьеры»**, чтобы выбрать другую. В настольной версии сохранения лежат в папке `~/.football_career_sim/saves`.
    Сохранения прошлой версии открываются: силы клубов в них берутся из новой базы.
 
 Язык (русский / английский) переключается на стартовом экране.
@@ -294,7 +294,7 @@ macOS / Linux: `./run.sh`.
 
 ## Итоги сезона и турниры
 
-На вкладке **«Обзор»** игрок видит результаты клуба и тройку лидеров «Золотого мяча». Тренер видит решение руководства и верхнюю часть таблицы лиги. Строка его команды видна при любом месте. В **«Таблицах»** доступны все места в лиге и матчи кубков, в **«Наградах»** — подробности голосования. В разделе **«Мир»** собраны победители главных турниров и чемпионы лиг. Чтобы посмотреть остальные турниры, разверните **«Все победители»**.
+На вкладке **«Обзор»** игрок видит результаты клуба и пятёрку лидеров «Золотого мяча». Тренер видит решение руководства и верхнюю часть таблицы лиги. Строка его команды видна при любом месте. В **«Таблицах»** доступны все места в лиге и матчи кубков. На сайте турниры переключаются кнопками над таблицей. В **«Наградах»** видны первая десятка «Золотого мяча» и подробности голосования. В разделе **«Мир»** собраны победители главных турниров и чемпионы лиг. Чтобы посмотреть остальные турниры, разверните **«Все победители»**.
 
 В карьере игрока **«Статистика»** показывает шесть характеристик в начале и конце сезона. Для вратарей набор характеристик отдельный. За сезоны, сыгранные до обновления, в сохранении нет этих данных. На вкладке **«Сборная»** личная статистика отделена от результатов команды. Например, «4 / 6» означает, что вы вышли на поле в четырёх из шести матчей сборной.
 
@@ -349,9 +349,9 @@ macOS / Linux: `./run.sh`.
 
 Из 100 журналистов 35 одинаково взвешивают основные критерии, 20 особенно ценят личные показатели, 15 — трофеи, 10 — сборные, 10 — клубы, 5 — решающие матчи и 5 — тактический вклад. Индивидуальные веса отличаются от базовых в пределах 4%. Часть жюри отдаёт небольшое предпочтение соотечественникам (до 2%) и игрокам своего чемпионата (до 1%). Вклад в финале ЧМ может добавить до 3% к оценке журналиста, в финале ЛЧ — до 2%. Пока страна остаётся в сотне, её представитель сохраняет предпочтения.
 
-В сводке можно раскрыть оценку сезона первой пятёрки, результаты всех 30 номинантов и бюллетени по странам. Голоса сохраняются вместе с карьерой. Результаты прошлых сезонов из старых сохранений не пересчитываются.
+В сводке можно раскрыть оценку сезона первой десятки, результаты всех 30 номинантов и бюллетени по странам. Голоса сохраняются вместе с карьерой. Результаты прошлых сезонов из старых сохранений не пересчитываются.
 
-**Победа на чемпионате мира даёт до 32 очков.** Для каждого чемпиона в первой пятёрке можно раскрыть расчёт. Учитываются только матчи финального турнира от группового этапа до финала, включая дополнительное время.
+**Победа на чемпионате мира даёт до 32 очков.** Для каждого чемпиона в первой десятке можно раскрыть расчёт. Учитываются только матчи финального турнира от группового этапа до финала, включая дополнительное время.
 
 - **Победа — до 16 очков.** При участии хотя бы в половине всех минут сборной начисляются все 16 очков. При меньшей доле сумма снижается пропорционально. Например, за 25% минут игрок получит 8 очков за победу.
 - **Игровое время — до 8 очков.** Начиная с 10%, 25%, 40%, 60%, 75% и 90% минут игрок получает соответственно 1, 2, 4, 6, 7 и 8 очков. За участие менее чем в 10% минут эта часть равна нулю.
