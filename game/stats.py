@@ -289,11 +289,12 @@ def national_finals_comp(event):
 def award_evidence(pos, performances, results):
     totals = {key: sum(p[key] for p in performances) for key in ("games", "goals", "assists", "cs")}
     matches = [match for p in performances for match in p["matches"]]
+    prizes = [prize for p in performances for prize in p.get("prizes", [])]
     return {
         "award_rate": award_match_rate(pos, totals["games"], totals["goals"], totals["assists"], totals["cs"],
                                        sum(p["expected"][2] for p in performances)),
         "award_late": award_late_stage(pos, matches),
-        "award_evidence": dict(totals, matches=matches, results=results),
+        "award_evidence": dict(totals, matches=matches, results=results, prizes=prizes),
     }
 
 
@@ -388,6 +389,8 @@ def rank_ballon(candidates):
             "progress": round(sum(r["vote_points"] for r in results if r["stage"] != "W"), 1),
             "ovr": round((player["ovr"] - 80) * 0.15, 1),
         }
+        if evidence.get("prizes"):
+            parts["international"] = round(min(8, sum(v for _, v in evidence["prizes"])), 1)
         ranked.append(dict(player, pts=round(sum(parts.values()), 1), parts=parts,
                            award_evidence=dict(evidence, results=results)))
     ranked.sort(key=lambda player: (-player["pts"], -player["parts"]["performance"], player.get("id", "")))

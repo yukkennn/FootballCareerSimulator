@@ -856,9 +856,9 @@ class World:
         self.nat[c] = min(100, self.nat[c] + min(8, 2.5 * gain))
         return True
 
-    def _nat_lam(self, a, b, home=None):
+    def _nat_lam(self, a, b, home=None, finals=False):
         d = self.nat[a] - self.nat[b]
-        factor = math.exp(max(-1.65, min(1.65, 0.023 * d)))
+        factor = math.exp(max(-1.65, min(1.65, (.030 if finals else .023) * d)))
         la, lb = 1.25 * factor, 1.25 / factor
         if home == a:
             la, lb = la * 1.12, lb / 1.12
@@ -866,14 +866,14 @@ class World:
             la, lb = la / 1.12, lb * 1.12
         return la, lb
 
-    def _nat_ko(self, a, b, neutral=True, importance=25):
-        la, lb = self._nat_lam(a, b, None if neutral else a)
+    def _nat_ko(self, a, b, neutral=True, importance=25, finals=False):
+        la, lb = self._nat_lam(a, b, None if neutral else a, finals)
         sc = {"g": [poisson(self.rng, la), poisson(self.rng, lb)], "et": False}
         win = self._finish(sc, la, lb, 0.5 + 0.002 * (self.nat[a] - self.nat[b]))
         update_ranking(self.fifa, a, b, sc, importance)
         return (a if win else b), sc
 
-    def _nat_rr(self, g, double=True, importance=25, results=None):
+    def _nat_rr(self, g, double=True, importance=25, results=None, finals=False):
         """Итоги для жеребьёвки и общая таблица группы до стыков и плей-офф."""
         rng = self.rng
         pts, gd, gf, gm, wins = ({t: 0 for t in g} for _ in range(5))
@@ -881,7 +881,7 @@ class World:
             for j in range(i + 1, len(g)):
                 legs = [(g[i], g[j]), (g[j], g[i])] if double else [(g[i], g[j])]
                 for h, a in legs:
-                    la, lb = self._nat_lam(h, a, h if double else None)
+                    la, lb = self._nat_lam(h, a, h if double else None, finals=finals)
                     x, y = poisson(rng, la), poisson(rng, lb)
                     if results is not None:
                         for team, rival, score in ((h, a, [x, y]), (a, h, [y, x])):
@@ -1080,8 +1080,7 @@ class World:
         firsts, seconds, thirds = [], [], []
         opps = {t: [] for t in field}
         for gi, g in enumerate(groups):
-            table, standings = self._nat_rr(g, double=False, importance=importance,
-                                 results=res if code in ("WC", "EURO", "CA") else None)
+            table, standings = self._nat_rr(g, double=False, importance=importance, results=res, finals=True)
             names = [t[0] for t in table]
             for pos, (c, pts, gd, gf, gm) in enumerate(table, 1):
                 res[c].update(group=gi + 1, gpos=pos, gpts=pts, games=gm, standings=standings)
@@ -1102,7 +1101,7 @@ class World:
             rounds.append([])
             for i in range(0, size - 1, 2):
                 a, b = ko[i], ko[i + 1]
-                w, sc = self._nat_ko(a, b, importance=importance + (10 if size <= 8 else 0))
+                w, sc = self._nat_ko(a, b, finals=True, importance=importance + (10 if size <= 8 else 0))
                 rounds[-1].append([a, b, sc])
                 self._rec_ko(res, a, b, w, sc, KO_STAGE.get(size, "R32"), 1)
                 opps[a].append(b); opps[b].append(a)
@@ -1201,6 +1200,7 @@ class World:
             "ranking": {c: row for c, row in res.get("ranking", {}).items() if row["rank"] <= 10 or c == nation},
             "club": {code: res["cont"][code]["winner"] for code in CONT_ORDER if code in res["cont"]},
             "national": {code: res["nat"][code]["winner"] for code in (*NAT_ORDER, "UNL") if code in res["nat"]},
+            "prizes": res.get("prizes", {}),
             "brackets": {code: res["nat"][code]["rounds"] for code in (*NAT_ORDER, "UNL")
                          if res["nat"].get(code, {}).get("rounds")},
             "leagues": leagues,

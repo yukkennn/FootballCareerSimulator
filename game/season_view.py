@@ -120,6 +120,19 @@ def national_group(event, nation):
     return title, head, rows
 
 
+def national_prizes(season, code, nation):
+    rows = (season.get("winners") or {}).get("prizes", {}).get(code, [])
+    if not rows:
+        return ""
+    html = ['<table class="nat-prizes" width="100%"><thead><tr><th>' + tr("nat.prizes")
+            + '</th><th>' + tr("nat.stats") + '</th></tr></thead><tbody>']
+    for key, name, nat, pos, games, goals, assists, cs, rating, bonus in rows:
+        html.append(f'<tr><td><small>{tr("nat." + key)} · {pos} · +{bonus:g}</small><br>'
+                    f'<b>{escape(name)}</b> · {nation(nat)}</td>'
+                    f'<td align="center">{games} · {goals} · {assists} · {cs} · {rating:.2f}</td></tr>')
+    return "".join(html) + "</tbody></table>"
+
+
 def national_brackets(season, data):
     """Пары идут в порядке сетки. Победители соседних матчей встречаются в следующем раунде."""
     winners = season.get("winners") or {}

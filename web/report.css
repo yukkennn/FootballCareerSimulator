@@ -285,3 +285,6 @@
   .world-name, .world-team { gap: 5px; }
   .world-team .report-crest .logo { width: 18px; height: 18px; }
 }
+.season .nat-prizes { table-layout: fixed; font-size: 13px; }
+.season .nat-prizes td, .season .nat-prizes th { white-space: normal; overflow-wrap: anywhere; padding: 7px 10px; }
+.season .nat-prizes small { color: var(--accent); }

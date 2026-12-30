@@ -16,6 +16,7 @@ from .transfers import annual_budget, club_growth, TransferWindow, GROWTH_MAX
 from . import squad as squad_mod
 from . import coaches as coaches_mod
 from .ballon import season_vote
+from .international import callups, play_finals
 
 COACH_RETIRE_AGE = 70
 COACH_START_MIN, COACH_START_MAX, COACH_START_DEFAULT = 25, 65, 35   # возраст старта карьеры сразу тренером
@@ -319,6 +320,7 @@ class CoachCareer:
         score = w.score[cid]
         fired_mid = mid["fired"]
         t2 = tactic or s["tactic"]
+        squads = callups(c, cid)
         players = stars_mod.all_players(c.stars)
         if fired_mid:                                                       # уволен посреди сезона: дальше команда без него
             res = w.finish_season(res, players=players)
@@ -327,6 +329,7 @@ class CoachCareer:
             tired = mid["tactic"] == "press" and t2 == "press"
             res = w.finish_season(res, {cid: self._boost()}, {cid: team_mult(t2, s["rating"], s["formation"], tired)},
                                   players=players)
+        play_finals(c, squads, res)
         sq_events = list(mid.get("squad_events") or [])
         if not fired_mid:
             sq_events += squad_mod.play_half(c, press=t2 == "press")

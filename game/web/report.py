@@ -10,7 +10,7 @@ from ..ui import theme
 from ..icons import svg
 from ..names import report_name
 from ..positions import shirt_number
-from ..season_view import attributes, badge_file, league_title, national_brackets, national_rows, national_status, outcome, season_metrics, table_preview
+from ..season_view import attributes, badge_file, league_title, national_brackets, national_prizes, national_rows, national_status, outcome, season_metrics, table_preview
 from .parts import esc, flag, logo
 
 BALLON = '<img class="competition-icon ballon-icon" alt="" src="assets/report/ballon.png">'
@@ -340,6 +340,9 @@ def _club_stats(c, d, s):
 def brackets_html(s, d, me):
     tournaments = []
     for code, title, champion, columns in national_brackets(s, d):
+        prizes = national_prizes(s, code, lambda nat: _nation(d, nat))
+        if prizes:
+            prizes = f'<details class="sub"><summary>{tr("nat.prizes")}</summary>{prizes}</details>'
         choices = [tr("season.tree")] + [label for label, _ in columns]
         buttons = "".join(f'<button type="button" data-round="{i}" aria-pressed="{str(i == 0).lower()}">{esc(label)}</button>'
                           for i, label in enumerate(choices))
@@ -358,7 +361,7 @@ def brackets_html(s, d, me):
         tournaments.append(f'<details class="sub ko"><summary>{_badge(code, s, d)}{esc(title)}'
                            f'<span>{svg("awards")}{_nation(d, champion)}</span></summary>'
                            f'<div class="ko-picker">{"".join(buttons)}</div>'
-                           f'<div class="ko-tree" tabindex="0" aria-label="{esc(title)}">{"".join(rounds)}</div></details>')
+                           f'<div class="ko-tree" tabindex="0" aria-label="{esc(title)}">{"".join(rounds)}</div>{prizes}</details>')
     return _card(tr("season.brackets"), "".join(tournaments)) if tournaments else ""
 
 

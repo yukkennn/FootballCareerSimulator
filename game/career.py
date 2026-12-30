@@ -7,6 +7,7 @@ from .stats import (produce, clean_sheets, season_rating, club_team_points, nat_
                     award_evidence, club_award_results, competition_performance, national_award_result,
                     national_finals_comp)
 from .ballon import season_vote
+from .international import callups, play_finals
 from .performance import season_actions
 from . import stars as stars_mod
 
@@ -178,8 +179,10 @@ class Career:
             if self.captain:                                  # капитану тренер доверяет больше
                 p_start = min(0.97, p_start + 0.05)
             boost = {cid: clamp(diff * 0.3 * p_start, -2.0, 7.0)}
-        hero = {"nat": self.nat, "age": age, "pos": p.pos, "ovr": ovr}
+        squads = callups(self)
+        hero = {"id": "hero", "name": p.name, "nat": self.nat, "age": age, "pos": p.pos, "ovr": ovr}
         res = w.simulate_season(year, boost, players=stars_mod.all_players(self.stars), hero=hero)
+        play_finals(self, squads, res, hero)
         team_eff = team + 0.4 * boost.get(cid, 0.0)
 
         # --- травмы
@@ -434,7 +437,8 @@ class Career:
             perf = None
             comp = d.comps.get(e["code"], {})
             if called and finals:
-                perf = competition_performance(rng, p.pos, ovr, nov, finals, share, w.nat_ovr, attrs, 0.9, p.style())
+                perf = res["international"].get("hero", {}).get(e["code"])
+            if perf:
                 performances.append(perf)
                 apps += perf["games"]; g += perf["goals"]; a += perf["assists"]
                 st = finals["result"]["stage"]

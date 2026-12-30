@@ -98,6 +98,8 @@ def award_breakdown_lines(top, limit=5):
         details = [" · ".join(f"{tr('vote.' + key)} {points:+.1f}" for key, points in parts.items())]
         evidence = entry.get("award_evidence")
         if evidence:
+            if evidence.get("prizes"):
+                details.append(" · ".join(tr("nat." + key) for key, _ in evidence["prizes"]))
             defensive = entry.get("pos") in ("GK", "CB", "LB", "RB")
             stats = tr("vote.match_stats", **evidence)
             if defensive:

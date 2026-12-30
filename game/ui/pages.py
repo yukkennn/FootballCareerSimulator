@@ -19,7 +19,7 @@ from ..text import (money, trophy_name, stage, stars_text, event_text, short_tro
                     nat_result, award_name, season_award_names, score_text, chronicle_text, season_winner_names,
                     FEATURED_WINNERS, qualification_text, award_breakdown_lines, ranking_rows, league_labels,
                     action_text, country_ballots, voting_rules)
-from ..season_view import league_title, national_brackets, national_rows, national_status, outcome, table_preview
+from ..season_view import league_title, national_brackets, national_prizes, national_rows, national_status, outcome, table_preview
 from .season import badge, banner, flag, image, report_tabs, skills
 from . import theme
 from ..icons import qicon
@@ -690,6 +690,7 @@ def brackets_html(s, d, me, sections):
                      + _caption(flag(d, champion) + escape(d.country_name(champion, i18n.LANG)), theme.GOLD))
         if key not in sections:
             continue
+        parts.append(national_prizes(s, code, lambda nat: flag(d, nat) + escape(d.country_name(nat, i18n.LANG))))
         width = f"{100 // len(columns)}%"
         parts.append("<table width='100%' cellspacing='5'><tr>" + "".join(
             _td(label, color=theme.MUTED, bold=True, width=width) for label, _ in columns) + "</tr>")

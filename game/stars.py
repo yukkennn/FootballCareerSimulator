@@ -179,7 +179,7 @@ def _evolve_others(pool, world, rng):
     keep = []
     for s in pool.setdefault("others", []):
         _age_one(s, rng)
-        if s["age"] >= OTHER_RETIRE or (s["ovr"] < 64 and not s.get("squad")):   # игроки состава тренера - только по возрасту
+        if s["age"] >= OTHER_RETIRE or (s["ovr"] < 64 and not s.get("international") and not s.get("squad")):   # игроки состава тренера - только по возрасту
             continue
         if s["club"] not in world.club_league:
             s["club"] = rng.choice(list(world.club_league))
@@ -256,13 +256,19 @@ def _simulate_players(players, world, res, rng):
         stages = []
         if nat in world.nat:
             nat_ovr = world.nat_ovr(nat)
-            if rng.random() < sigmoid((ovr - nat_ovr + 5) / 2.0):
+            records = res.get("international")
+            if records is not None or rng.random() < sigmoid((ovr - nat_ovr + 5) / 2.0):
                 nat_share = 0.3 + 0.65 * sigmoid((ovr - nat_ovr + 1) / 3.0)
                 for event in res["nat_season"][nat]:
                     finals = national_finals_comp(event)
                     if not finals:
                         continue
-                    perf = competition_performance(rng, pos, ovr, nat_ovr, finals, nat_share, world.nat_ovr, mult=0.9)
+                    if records is not None:
+                        perf = records.get(s["id"], {}).get(event["code"])
+                        if not perf:
+                            continue
+                    else:
+                        perf = competition_performance(rng, pos, ovr, nat_ovr, finals, nat_share, world.nat_ovr, mult=0.9)
                     performances.append(perf)
                     code, stage = finals["code"], finals["result"]["stage"]
                     if perf["games"]:

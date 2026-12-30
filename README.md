@@ -119,7 +119,11 @@ League fixtures are split across the two halves of the season. A club's match hi
 
 In a coaching career you can change tactics and rotation in either transfer window. Rotation affects fatigue, transfers change club strength, and scout salaries depend on the club budget. The winter checkpoint preserves the first half of the season when you reload. Expiring loans return players to their parent clubs before the next club choice.
 
+Each season, all 211 national teams select 26 players (3 goalkeepers, 8 defenders, 8 midfielders and 7 forwards). Missing players join clubs and remain in the career. In tournament finals, goals match the actual score, excluding shootouts. Team strength has a greater influence on major championship group and knockout games. Open a national tournament bracket to see its individual awards and team of the tournament.
+
 ## Awards
+
+International awards add up to 8 points per season before the Ballon d'Or vote. The World Cup gives 6 for best player, 4 for top scorer, 3 for best goalkeeper, 1 for best young player (21 or younger) and 2 for each member of the team of the tournament. Other tournaments give smaller bonuses. There are no guaranteed shortlist places.
 
 **Ballon d'Or.** The top 30 season scores qualify for the ballot. Goals, assists and clean sheets are combined with position-specific actions, club rating, workload, league strength, decisive matches and team results. Extra statistics such as saves, tackles and chances created are simulated for the season. The player report shows these stats even outside the shortlist.
 
@@ -327,7 +331,15 @@ macOS / Linux: `./run.sh`.
 
 **Плей-офф.** После группового этапа путь до финала фиксируется. Первые и вторые команды одной группы разводятся по разным половинам сетки. Лучшие третьи команды на турнирах из 24 и 48 сборных могут повторно встретиться с соперниками по группе только начиная с полуфинала.
 
+**Составы сборных.** Каждый сезон все 211 сборных получают заявки по 26 игроков (3 вратаря, 8 защитников, 8 полузащитников и 7 нападающих). Если в базе не хватает футболистов, игра создаёт их с учётом силы страны и подбирает клубы. Эти игроки остаются в карьере, развиваются и могут переходить в другие клубы.
+
+В финальных турнирах голы и передачи распределяются между участниками каждого матча. Учитываются замены и дополнительное время. Удары в послематчевой серии пенальти в статистику голов не входят. В группах и плей-офф главных чемпионатов разница в силе сборных сильнее влияет на ожидаемый счёт. Неожиданные победы остаются возможны.
+
+В отчёте разверните турнир в разделе плей-офф сборных. На сайте под сеткой есть пункт **«Награды турнира»**. В настольной версии таблица находится над сеткой. В ней показаны матчи, голы, передачи, сухие матчи и средняя оценка лауреатов.
+
 ## Награды
+
+Индивидуальные призы ЧМ дают дополнительные очки к оценке сезона перед голосованием за «Золотой мяч». Лучший игрок получает 6, бомбардир 4, вратарь 3, лучший игрок до 21 года включительно 1, каждый участник символической сборной 2. Максимум за все призы сборных за сезон составляет 8 очков. Для ЧЕ применяется множитель 0,75, для Кубка Америки 0,7, Кубка Африки 0,45, Кубка Азии 0,4, Золотого кубка 0,35, Лиги наций УЕФА 0,25 и Кубка ОФК 0,15. Гарантированных мест в списке номинантов нет.
 
 **Золотой мяч.** В обеих карьерах оценка сезона определяет 30 номинантов. Ваш футболист участвует, если выполнил условия по возрасту и игровому времени. В оценку входят личная игра, вклад в решающих матчах, результаты клуба и сборной, связки трофеев и рейтинг игрока. Для зачёта результата команды нужно сыграть хотя бы в четверти её матчей на турнире. Для победителей чемпионата мира действует отдельная шкала.
 

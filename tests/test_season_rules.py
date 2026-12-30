@@ -361,6 +361,52 @@ class SeasonRules(unittest.TestCase):
         self.assertGreater(world_cup_points("CM", dict(full, assists=3), 8)["impact"],
                            world_cup_points("CM", full, 8)["impact"])
 
+    def test_national_squads_and_shared_scores(self):
+        from collections import Counter
+        from game.international import callups, play_finals
+        from game.positions import GROUP
+        c = Career(self.data, "Test Player", "IRN", "ST", seed=15)
+        squads = callups(c)
+        self.assertEqual(set(squads), set(c.world.nat))
+        for nat, squad in squads.items():
+            self.assertEqual(len({p["id"] for p in squad}), 26)
+            self.assertEqual(Counter(GROUP[p["pos"]] for p in squad),
+                             {"GK": 3, "DEF": 8, "MID": 8, "ATT": 7})
+            self.assertTrue(all(p["club"] in c.world.club_league and p["nat"] == nat for p in squad))
+        for nat, repeat in callups(c).items():
+            self.assertCountEqual([p["id"] for p in squads[nat]], [p["id"] for p in repeat])
+        seen = set()
+        for year in range(2026, 2030):
+            res = {"year": year, "nat": {}}
+            c.world._national(res, stars.all_players(c.stars))
+            play_finals(c, squads, res)
+            for code, tournament in res["nat"].items():
+                seen.add(code)
+                awards = res["prizes"][code]
+                self.assertEqual(sum(a[0] == "xi" for a in awards), 11)
+                self.assertTrue({"keeper", "mvp"} <= {a[0] for a in awards})
+                for nat in tournament["field"]:
+                    event = next(e for e in res["nat_season"][nat]
+                                 if e["code"] == code and e["kind"] in ("final", "unl"))
+                    info = national_finals_comp(event)["result"]
+                    games = info.get("group_matches", []) + info.get("path", [])
+                    totals = [res["international"].get(p["id"], {}).get(code, {}) for p in squads[nat]]
+                    goals = sum(m["score"]["g"][0] for m in games)
+                    self.assertEqual(sum(s.get("goals", 0) for s in totals), goals)
+                    self.assertLessEqual(sum(s.get("assists", 0) for s in totals), goals)
+                    self.assertEqual(sum(s.get("minutes", 0) for s in totals),
+                                     11 * sum(120 if m["score"].get("et") else 90 for m in games))
+        self.assertEqual(seen, {"WC", "EURO", "CA", "GOLD", "AFCON", "ASIAN", "OFCNC", "UNL"})
+
+    def test_international_prize_cap(self):
+        evidence = dict(games=42, goals=20, assists=3, matches=[], results=[],
+                        prizes=[["mvp", 6], ["scorer", 4], ["xi", 2]])
+        player = dict(name="Test", pos="ST", apps=42, ls=90, ovr=82,
+                      award_rate=1, award_late=0, award_evidence=evidence)
+        winner = rank_ballon([player])[0]
+        self.assertEqual(winner["parts"]["international"], 8)
+        self.assertIn(i18n.tr("nat.mvp"), award_breakdown_lines([winner])[0][1])
+
     def test_world_cup_all_rounds_extra_time_and_breakdown(self):
         world = World(self.data, random.Random(22))
         res = {"year": 2029, "nat": {}}

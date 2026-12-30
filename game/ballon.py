@@ -63,6 +63,7 @@ def _criteria(player):
     parts, evidence = player["parts"], player["award_evidence"]
     national = sum(r["vote_points"] for r in evidence["results"] if r["code"] in NAT_PTS)
     club = parts["titles"] + parts["progress"] - national
+    national += parts.get("international", 0)
     # Рейтинг и бонус за комбинацию учитываются по одному разу при любой специализации.
     other = player["pts"] - parts["performance"] - parts["deciding"] - national - club
     quality = action_index(player["pos"], evidence, evidence.get("actions"))
