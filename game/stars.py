@@ -8,6 +8,8 @@
 заканчиваются - молодые таланты со сгенерированными именами.
 """
 import csv
+import random
+from collections import defaultdict
 from .paths import DATA
 from .player import clamp
 from .positions import GROUP
@@ -216,8 +218,12 @@ def league_ga_pg(res, lid):
 
 def simulate(pool, world, res, rng):
     """Сезон звёзд. -> список итогов (статистика, оценка, очки Золотого мяча)."""
+    return _simulate_players(pool["list"], world, res, rng)
+
+
+def _simulate_players(players, world, res, rng):
     out, cache = [], {}
-    for s in pool["list"]:
+    for s in players:
         cid = s["club"]
         if cid not in world.club_league:
             continue
@@ -273,6 +279,39 @@ def simulate(pool, world, res, rng):
                     "rating": rating, "pts": pts, "ls": ls, "country": lcountry, "opponent": league["opp"],
                     "conceded": r["ga"] / lgames, **award_evidence(pos, performances, results)})
     return out
+
+
+def complete_finalists(pool, world, res, rng, coach_club=None):
+    """У малоизвестных клубов часть состава моделируется только силой команды.
+    Раскрываем по одному игроку недостающих линий и сохраняем их в мире карьеры.
+    """
+    clubs = {cid for cup in res["cont"].values() for cid, result in cup["res"].items()
+             if result.get("stage") in ("W", "F")}
+    for country in ("ENG", "ESP", "ITA", "GER", "FRA"):
+        clubs.add(res["tables"][world.d.top_league[country]]["order"][0])
+    lines = defaultdict(set)
+    for player in all_players(pool):
+        lines[player["club"]].add(GROUP[player["pos"]])
+    for cid in sorted(clubs - PROTECTED):
+        if cid == coach_club or cid not in world.club_league:
+            continue
+        country = world.d.leagues[world.club_league[cid]]["country"]
+        for line, positions in (("GK", ("GK",)), ("DEF", ("CB", "LB", "RB")),
+                                ("MID", ("CM", "CDM", "CAM")), ("ATT", ("ST", "LW", "RW", "CF"))):
+            if line in lines[cid]:
+                continue
+            pos = rng.choice(positions)
+            ovr = round(clamp(world.team_ovr(cid) + rng.gauss(0, 2), 60, 86), 1)
+            name = gen_name(rng, country, world.d.countries[country]["conf"])
+            add_other(pool, name, country, pos, rng.randint(22, 29), ovr, ovr + 1, cid)
+
+
+def additional_candidates(pool, world, res, seed, coach_club=None):
+    """Считаем остальных тем же способом, не расходуя случайные числа матчей и трансферов."""
+    complete_finalists(pool, world, res, random.Random(f"rosters/{seed}/{res['year']}"), coach_club)
+    rng = random.Random(f"ballon/{seed}/{res['year']}")
+    return _simulate_players(pool.get("prospects", []) + pool.get("others", []), world, res, rng)
+
 
 def _age_one(s, rng):
     """Год жизни звезды или перспективного игрока: рост к потенциалу до 28 лет, плато, спад после 30."""

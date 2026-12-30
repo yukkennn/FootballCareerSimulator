@@ -126,7 +126,14 @@ def award_breakdown_lines(top, limit=5):
                 if "shutouts" in result["wc_stats"]:
                     stats += " · " + tr("vote.wc_defence", **result["wc_stats"])
                 details.append(stats)
-            competitions.append(f"{name} ({finish}) +{points:.1f}")
+            credit = f"+{points:.1f}"
+            if "contribution" in result:
+                stats = result["title_stats"]
+                finish += ", " + tr("vote.title_stats", **stats)
+                if entry["pos"] in ("GK", "CB", "LB", "RB"):
+                    finish += ", " + tr("vote.title_cs", **stats)
+                credit += " " + tr("vote.maximum", maximum=result["maximum"])
+            competitions.append(f"{name} ({finish}) {credit}")
         if competitions:
             details.append(" · ".join(competitions))
         label = tr("vote.base", score=entry["pts"]) if "votes" in entry else f"{entry['pts']:.1f}"

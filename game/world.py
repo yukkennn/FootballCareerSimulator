@@ -1092,15 +1092,18 @@ class World:
         need = ADVANCE.get(n, 4) - len(firsts) - len(seconds)
         ko = knockout_draw(firsts, seconds, {g: t for *_, g, t in sorted(thirds, reverse=True)[:need]})
         bracket = ko[:]
+        rounds = []
         for team in bracket:
             entry = res[team]
             entry["standings"][entry["gpos"] - 1][-1] = "knockout"
         while len(ko) > 1:
             nxt = []
             size = len(ko)
+            rounds.append([])
             for i in range(0, size - 1, 2):
                 a, b = ko[i], ko[i + 1]
                 w, sc = self._nat_ko(a, b, importance=importance + (10 if size <= 8 else 0))
+                rounds[-1].append([a, b, sc])
                 self._rec_ko(res, a, b, w, sc, KO_STAGE.get(size, "R32"), 1)
                 opps[a].append(b); opps[b].append(a)
                 nxt.append(w)
@@ -1108,7 +1111,8 @@ class World:
         res[ko[0]]["stage"] = "W"
         for t in field:
             res[t]["opp"] = self._opp(t, opps[t])
-        return {"field": field, "bracket": bracket, "stage": {t: res[t]["stage"] for t in field}, "winner": ko[0], "res": res}
+        return {"field": field, "bracket": bracket, "rounds": rounds,
+                "stage": {t: res[t]["stage"] for t in field}, "winner": ko[0], "res": res}
 
     def _unl_divisions(self):
         """Стартовые дивизионы Лиги наций: по силе сборных (16 / 16 / 16 / остальные)."""
@@ -1154,8 +1158,10 @@ class World:
         if len(finals) == 4:
             self.rng.shuffle(finals)
             fin = []
+            semis = []
             for a, b in ((finals[0], finals[1]), (finals[2], finals[3])):
                 w, sc = self._nat_ko(a, b)
+                semis.append([a, b, sc])
                 for t, o, s in ((a, b, sc), (b, a, flip(sc))):
                     infos[t]["games"] += 1
                     infos[t]["finals"] = {"stage": "SF", "vs": o, "score": s, "won": t == w}
@@ -1169,7 +1175,8 @@ class World:
                 infos[t]["finals"] = {"stage": "W" if t == w else "F", "vs": o, "score": s, "won": t == w}
                 infos[t]["final_path"].append(dict(infos[t]["finals"], stage="F"))
                 stage[t] = "W" if t == w else "F"
-            res["nat"]["UNL"] = {"field": finals, "stage": stage, "winner": w, "res": {}}
+            res["nat"]["UNL"] = {"field": finals, "stage": stage, "winner": w, "res": {},
+                                 "rounds": [semis, [[a, b, sc]]]}
         for c, inf in infos.items():
             route = "finals" if inf.get("finals") else inf.get("move", {}).get("dir", "")
             inf["standings"][inf["pos"] - 1][-1] = route
@@ -1194,6 +1201,8 @@ class World:
             "ranking": {c: row for c, row in res.get("ranking", {}).items() if row["rank"] <= 10 or c == nation},
             "club": {code: res["cont"][code]["winner"] for code in CONT_ORDER if code in res["cont"]},
             "national": {code: res["nat"][code]["winner"] for code in (*NAT_ORDER, "UNL") if code in res["nat"]},
+            "brackets": {code: res["nat"][code]["rounds"] for code in (*NAT_ORDER, "UNL")
+                         if res["nat"].get(code, {}).get("rounds")},
             "leagues": leagues,
             "cups": cups,
         }

@@ -11,7 +11,7 @@ from ..ui import theme
 from ..icons import svg
 from .parts import esc, btn, logo, club_card, kv, flag
 from ..names import report_name
-from .report import (league_table_html, details_html, ballon_html, season_winners_html,
+from .report import (league_table_html, details_html, ballon_html, season_winners_html, brackets_html,
                      award_breakdown_html, club_qualification_html, dashboard, metrics, _jump, _card, _badge)
 
 POS_ORDER = ["GK", "CB", "LB", "RB", "CDM", "CM", "CAM", "LM", "RM", "LW", "RW", "CF", "ST"]
@@ -269,7 +269,7 @@ def coach_season_html(c, d, r):
     home = metrics(r) + decision + preview + summary
     awards = best_coach_html(r, d) + (ballon_html(r["ballon"], d) if r.get("ballon") else "")
     views = {"home": home, "tables": details_html(d, r), "board": board + money,
-             "team": squad, "awards": awards, "world": season_winners_html(r, d)}
+             "team": squad, "awards": awards, "world": season_winners_html(r, d) + brackets_html(r, d, c.nat)}
     return dashboard(r, hero, views, coach=True)
 
 # ---------------------------------------------------------------------- экраны (примесь к WebApp)

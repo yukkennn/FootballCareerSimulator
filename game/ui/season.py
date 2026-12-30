@@ -92,7 +92,7 @@ def report_tabs(root, tabs, render, coach=False):
         view.verticalScrollBar().setValue(0)
 
     def toggle(url):
-        if url.scheme() not in ("winners", "score", "results", "jury", "juror", "phase"):
+        if url.scheme() not in ("winners", "score", "results", "jury", "juror", "phase", "bracket"):
             return
         expanded.symmetric_difference_update({url.toString()})
         scroll = view.verticalScrollBar()

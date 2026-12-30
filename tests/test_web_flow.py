@@ -55,6 +55,10 @@ def check_winners(app, season, html):
         if season.get("actions"):
             assert tr("actions.title") in html
     winners = season["winners"]
+    brackets = winners["brackets"]
+    assert brackets.keys() == winners["national"].keys()
+    current = html.split(f'data-season="{season["year"]}"', 1)[1].split('data-season="', 1)[0]
+    assert current.count('class="ko-slot"') == sum(len(games) for rounds in brackets.values() for games in rounds)
     headline = tr("report.winners")
     block = season_winners_html(season, app.d)
     assert headline in block and block in html

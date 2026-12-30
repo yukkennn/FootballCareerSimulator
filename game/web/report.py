@@ -10,7 +10,7 @@ from ..ui import theme
 from ..icons import svg
 from ..names import report_name
 from ..positions import shirt_number
-from ..season_view import attributes, badge_file, league_title, national_rows, national_status, outcome, season_metrics, table_preview
+from ..season_view import attributes, badge_file, league_title, national_brackets, national_rows, national_status, outcome, season_metrics, table_preview
 from .parts import esc, flag, logo
 
 BALLON = '<img class="competition-icon ballon-icon" alt="" src="assets/report/ballon.png">'
@@ -337,6 +337,31 @@ def _club_stats(c, d, s):
     return _card(esc(s["club_name"]), body)
 
 
+def brackets_html(s, d, me):
+    tournaments = []
+    for code, title, champion, columns in national_brackets(s, d):
+        choices = [tr("season.tree")] + [label for label, _ in columns]
+        buttons = "".join(f'<button type="button" data-round="{i}" aria-pressed="{str(i == 0).lower()}">{esc(label)}</button>'
+                          for i, label in enumerate(choices))
+        rounds = []
+        for label, games in columns:
+            matches = []
+            for a, b, goals, winner, note in games:
+                sides = []
+                for team, goals_for in zip((a, b), goals):
+                    cls = "advanced" if team == winner else ""
+                    sides.append(f'<div class="{cls}"><span>{_nation(d, team)}</span><b>{goals_for}</b></div>')
+                own = " own" if me in (a, b) else ""
+                detail = f'<small>{esc(note)}</small>' if note else ""
+                matches.append(f'<div class="ko-slot"><div class="ko-game{own}">{"".join(sides)}{detail}</div></div>')
+            rounds.append(f'<section><h4>{esc(label)}</h4>{"".join(matches)}</section>')
+        tournaments.append(f'<details class="sub ko"><summary>{_badge(code, s, d)}{esc(title)}'
+                           f'<span>{svg("awards")}{_nation(d, champion)}</span></summary>'
+                           f'<div class="ko-picker">{"".join(buttons)}</div>'
+                           f'<div class="ko-tree" tabindex="0" aria-label="{esc(title)}">{"".join(rounds)}</div></details>')
+    return _card(tr("season.brackets"), "".join(tournaments)) if tournaments else ""
+
+
 def _national_group(group, me):
     title, head, records = group
     rows = []
@@ -370,7 +395,7 @@ def _national(c, d, s):
         body += _table(head, rows, "comps") + f'<div class="cap">{tr("season.appearances")}</div>'
     name = tr("report.nat_title", c=d.country_name(c.nat, i18n.LANG))
     right = _card(tr("season.results"), "".join(results)) if results else ""
-    return f'<div class="report-pair">{_card(flag(c.nat, d) + esc(name), body)}{right}</div>'
+    return f'<div class="report-pair">{_card(flag(c.nat, d) + esc(name), body)}{right}</div>' + brackets_html(s, d, c.nat)
 
 
 def tournaments(d, s, tables):

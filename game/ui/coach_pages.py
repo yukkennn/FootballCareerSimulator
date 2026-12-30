@@ -15,7 +15,7 @@ from . import theme
 from ..icons import qicon
 from .widgets import ClubCard, logo_label, flag_icon, flag_label, PitchWidget
 from .pages import (label, panel, scroll, SortTable, cell, details_html, league_table_html, season_winners_html,
-                    _club_name, award_breakdown_html, club_qualification_html)
+                    _club_name, award_breakdown_html, club_qualification_html, brackets_html)
 from .season import banner, flag, report_tabs
 from ..names import report_name
 
@@ -932,7 +932,7 @@ def coach_season_html(c, d, r, expanded=False, sections=(), tab="home"):
     if tab == "tables":
         part = details_html(c, d, r, sections)
     elif tab == "world":
-        part = season_winners_html(r, d, expanded)
+        part = season_winners_html(r, d, expanded) + brackets_html(r, d, c.nat, sections)
     elif tab == "awards":
         from .pages import ReportPage
         part = best_coach_html(r, d)

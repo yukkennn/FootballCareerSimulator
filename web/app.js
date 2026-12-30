@@ -248,6 +248,17 @@ root.addEventListener("click", (e) => {
     }
     return;
   }
+  const round = e.target.closest("[data-round]");
+  if (round) {
+    const picker = round.closest(".ko-picker");
+    const tree = picker.nextElementSibling;
+    const selected = Number(round.dataset.round);
+    for (const button of picker.children) button.setAttribute("aria-pressed", String(button === round));
+    tree.classList.toggle("single", selected !== 0);
+    Array.from(tree.children).forEach((column, i) => { column.hidden = selected !== 0 && selected !== i + 1; });
+    tree.scrollTo(0, 0);
+    return;
+  }
   const tournament = e.target.closest("[data-tournament]");
   if (tournament) {
     selectTournament(tournament.closest("[data-season]"), tournament.dataset.tournament);

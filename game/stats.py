@@ -107,8 +107,19 @@ def club_award_result(comp, ls, tier):
             "stage": stage, "rank": result.get("rank"), "points": club_result_points(comp, ls, tier)}
 
 
+def _title_stats(comp, perf):
+    won = comp["result"].get("rank") == 1 if comp["code"] == "league" else comp["result"].get("stage") == "W"
+    if not won or "goals" not in perf:
+        return {}
+    late = [m for m in comp["result"].get("path", []) if m["stage"] in LATE_STAGE_WEIGHT and m.get("score")]
+    return {"title_stats": dict(games=perf["games"], team_games=comp["team_games"],
+                                goals=perf["goals"], assists=perf["assists"], cs=perf["cs"],
+                                late_games=sum(len(m["score"].get("legs") or ()) or 1 for m in late))}
+
+
 def club_award_results(comps, performances, ls, tier):
-    return [dict(club_award_result(comp, ls, tier), share=perf["games"] / comp["team_games"], tier=tier)
+    return [dict(club_award_result(comp, ls, tier), share=perf["games"] / comp["team_games"], tier=tier,
+                 **_title_stats(comp, perf))
             for comp, perf in zip(comps, performances)
             if award_participation(perf["games"], comp["team_games"])
             and club_result_points(comp, ls, tier)]
@@ -250,6 +261,10 @@ def national_award_result(finals, comp, perf, pos):
         return None
     result = {"code": code, "name_en": comp["name_en"], "name_ru": comp["name_ru"], "stage": stage,
               "points": points}
+    if stage == "W" and not champion:
+        result.update(_title_stats(finals, perf))
+        if "title_stats" in result:
+            result["share"] = perf["games"] / finals["team_games"]
     if stage == "W" and perf.get("team_minutes"):
         result.update(share=perf["minutes"] / perf["team_minutes"], minutes=perf["minutes"],
                       team_minutes=perf["team_minutes"])
@@ -293,9 +308,32 @@ def ballon_result_points(result):
     return BALLON_RESULTS.get(result.get("code"), {}).get(result["stage"], 0.75 * result["points"])
 
 
+def _scored_result(result, pos, matches):
+    maximum = ballon_result_points(result)
+    stats = result.get("title_stats")
+    if not stats or result["stage"] != "W":
+        return dict(result, vote_points=maximum)
+    # Оцениваем конкретный турнир. Короткие выходы в плей-офф учитываем по минутам.
+    defence = DEFENCE_SHARE.get(pos, 0)
+    def impact(games, goals, assists, cs):
+        attack = min(1, (goals + .7 * assists) / max(1, 2 * BENCH[pos] * games))
+        return (1 - defence) * attack + defence * min(1, cs / (.5 * games))
+
+    participation = min(1, result["share"] / .75)
+    quality = impact(stats["games"], stats["goals"], stats["assists"], stats["cs"])
+    factor = participation * (.75 + .25 * quality)
+    if stats["late_games"]:
+        late = [m for m in matches if m["code"] == result["code"]]
+        minutes = sum(m["minutes"] for m in late)
+        play = min(1, minutes / (75 * stats["late_games"]))
+        decisive = impact(stats["late_games"], *(sum(m[k] for m in late) for k in ("goals", "assists", "cs")))
+        factor = participation * (.75 + .15 * quality + .05 * play + .05 * decisive)
+    return dict(result, vote_points=round(maximum * factor, 1), maximum=maximum, contribution=factor)
+
+
 def ballon_title_bonus(results):
     """Один лучший бонус с учётом участия в каждом выигранном турнире."""
-    wins = {r["code"]: min(1, r["share"] / 0.75) for r in results
+    wins = {r["code"]: r.get("contribution", min(1, r["share"] / 0.75)) for r in results
             if r["stage"] == "W" and r.get("share", 0) >= 0.25 and r.get("tier", 1) == 1}
     league = wins.get("league", 0)
     cup = wins.get("cup", 0)
@@ -327,11 +365,11 @@ def rank_ballon(candidates):
     for player in candidates:
         if player["apps"] >= 15:
             rates[player["pos"]].append(player["award_rate"])
+    centres = {pos: max(0.75, (median(cohort) * len(cohort) + 5) / (len(cohort) + 5))
+               for pos, cohort in rates.items()}
     ranked = []
     for player in candidates:
-        cohort = rates[player["pos"]]
-        centre = max(0.75, (median(cohort) * len(cohort) + 5) / (len(cohort) + 5)) if cohort else 1.0
-        relative = player["award_rate"] / centre
+        relative = player["award_rate"] / centres.get(player["pos"], 1.0)
         evidence = player["award_evidence"]
         if actions := evidence.get("actions"):
             role = SIDE.get(player["pos"], player["pos"])
@@ -341,7 +379,7 @@ def rank_ballon(candidates):
         weight = BALLON_PERFORMANCE_WEIGHT.get(player["pos"], 1.0)
         workload = min(1.08, math.sqrt(player["apps"] / 42))
         league = 0.4 + 0.6 * player["ls"] / 100
-        results = [dict(r, vote_points=ballon_result_points(r)) for r in evidence["results"]]
+        results = [_scored_result(r, player["pos"], evidence.get("matches", ())) for r in evidence["results"]]
         parts = {
             "performance": round(38 * math.log1p(clamp(relative, 0, 5)) * workload * league * weight, 1),
             "deciding": round(min(14.0, player["award_late"] * 14 / 9), 1),

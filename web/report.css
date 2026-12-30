@@ -94,6 +94,39 @@
 .skill progress { width: 100%; height: 9px; accent-color: var(--accent); }
 .nat-row { padding: 15px 18px; }
 .nat-row + .nat-row { border-top: 1px solid var(--line); }
+/* Соседние пары сходятся на середине следующего матча. */
+.season .ko summary { padding: 13px 16px; }
+.ko summary > span { float: right; display: inline-flex; align-items: center; gap: 6px; color: var(--gold); }
+.ko summary .ic, .ko summary .flag { margin: 0; }
+.ko-picker { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; }
+.ko-picker button { font-size: 13px; color: var(--muted); padding: 9px 11px; border-radius: 8px; }
+.ko-picker button[aria-pressed=true] { color: var(--accent); background: var(--me); }
+.ko-tree { display: flex; overflow: auto; background: #16232c; padding: 0 4px 8px; }
+.ko-tree section { display: flex; flex-direction: column; flex: 1 0 213px; min-width: 0; }
+.ko-tree h4 { margin: 0; text-align: center; color: var(--muted); font-size: 13px; padding: 12px 0 6px; }
+.ko-slot { flex: 1 0 90px; position: relative; display: flex; align-items: center; padding: 6px 12px; }
+.ko-game { position: relative; width: 100%; padding: 5px 9px; border-radius: 9px; background: var(--panel); border: 1px solid var(--line2); }
+.ko-game.own { border-color: var(--accent); }
+.ko-game > div { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 13px; color: var(--muted); min-height: 25px; }
+.ko-game .advanced { color: var(--text); font-weight: 650; }
+.ko-game .advanced b { color: var(--accent); }
+.ko-tree section:last-child .advanced { color: var(--gold); }
+.ko-game small { display: block; font-size: 11px; line-height: 14px; text-align: right; color: var(--muted); }
+.ko-tree:not(.single) section:not(:last-child) .ko-slot::after {
+  content: ""; position: absolute; right: 0; width: 12px; height: 50%; border-right: 1px solid #597384;
+}
+.ko-slot:nth-of-type(odd)::after { top: 50%; border-top: 1px solid #597384; border-top-right-radius: 5px; }
+.ko-slot:nth-of-type(even)::after { bottom: 50%; border-bottom: 1px solid #597384; border-bottom-right-radius: 5px; }
+.ko-tree:not(.single) section:not(:first-child) .ko-slot::before {
+  content: ""; position: absolute; left: 0; width: 12px; border-top: 1px solid #597384;
+}
+.ko-tree.single section { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px,100%),1fr)); padding: 10px; gap: 10px; }
+.ko-tree.single .ko-slot { padding: 0; }
+.ko-tree.single h4 { display: none; }
+@media (max-width: 650px) {
+  .ko summary > span { float: none; display: flex; margin: 6px 0 0 20px; }
+  .ko-picker button { padding: 9px 8px; font-size: 12px; }
+}
 .nat-row > div { color: var(--muted); margin: 8px 0; }
 .nat-group { margin: 0 -18px -15px; }
 .nat-row .nat-group summary { padding: 12px 18px; }

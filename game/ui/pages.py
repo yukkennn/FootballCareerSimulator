@@ -19,7 +19,7 @@ from ..text import (money, trophy_name, stage, stars_text, event_text, short_tro
                     nat_result, award_name, season_award_names, score_text, chronicle_text, season_winner_names,
                     FEATURED_WINNERS, qualification_text, award_breakdown_lines, ranking_rows, league_labels,
                     action_text, country_ballots, voting_rules)
-from ..season_view import league_title, national_rows, national_status, outcome, table_preview
+from ..season_view import league_title, national_brackets, national_rows, national_status, outcome, table_preview
 from .season import badge, banner, flag, image, report_tabs, skills
 from . import theme
 from ..icons import qicon
@@ -682,6 +682,38 @@ def club_qualification_html(s, d):
     text = qualification_text(s, d)
     return f"<div style='margin:4px 12px; color:{theme.GOLD}'>{escape(text)}</div>" if text else ""
 
+def brackets_html(s, d, me, sections):
+    parts = []
+    for code, title, champion, columns in national_brackets(s, d):
+        key = f"bracket:{s['year']}-{code}"
+        parts.append(_section_link(key, title, sections, badge(code, s, d))
+                     + _caption(flag(d, champion) + escape(d.country_name(champion, i18n.LANG)), theme.GOLD))
+        if key not in sections:
+            continue
+        width = f"{100 // len(columns)}%"
+        parts.append("<table width='100%' cellspacing='5'><tr>" + "".join(
+            _td(label, color=theme.MUTED, bold=True, width=width) for label, _ in columns) + "</tr>")
+        for i in range(len(columns[0][1])):
+            parts.append("<tr>")
+            for j, (_, games) in enumerate(columns):
+                span = 2 ** j
+                if i % span:
+                    continue
+                a, b, goals, winner, note = games[i // span]
+                bg = MY_ROW_BG if me in (a, b) else theme.PANEL2
+                parts.append(f"<td rowspan='{span}' valign='middle'><table width='100%' bgcolor='{bg}' cellspacing='0'>")
+                for team, value in zip((a, b), goals):
+                    col = (theme.GOLD if len(games) == 1 else theme.ACCENT) if team == winner else theme.MUTED
+                    name = flag(d, team) + escape(d.country_name(team, i18n.LANG))
+                    parts.append("<tr>" + _td(name, "left", col, team == winner) + _td(value, "right", col, True) + "</tr>")
+                if note:
+                    parts.append(f"<tr><td colspan='2' align='right'><small>{escape(note)}</small></td></tr>")
+                parts.append("</table></td>")
+            parts.append("</tr>")
+        parts.append("</table>")
+    return f"<h3>{tr('season.brackets')}</h3>" + "".join(parts) if parts else ""
+
+
 def _national_group_html(group, me):
     title, head, records = group
     rows = ["<tr>" + "".join(_td(v, "left" if i in (1, 6) else "center", theme.MUTED, True)
@@ -762,7 +794,7 @@ class ReportPage(QWidget):
         if tab == "tables":
             return header + details_html(c, d, s, sections)
         if tab == "nation":
-            return header + national_html(c, d, s)
+            return header + national_html(c, d, s) + brackets_html(s, d, c.nat, sections)
         if tab == "awards":
             return header + ReportPage.honours_html(s, d, sections)
         if tab == "stats":

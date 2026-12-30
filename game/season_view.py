@@ -8,6 +8,7 @@ from .i18n import tr
 from .paths import DATA
 from .positions import attr_names
 from .text import group_letter, lang_name, nat_result, stage
+from .world import KO_STAGE
 
 
 @lru_cache(maxsize=1)
@@ -117,6 +118,27 @@ def national_group(event, nation):
                  tr("group." + route) if route else ""]
         rows.append((cells, code, route))
     return title, head, rows
+
+
+def national_brackets(season, data):
+    """Пары идут в порядке сетки. Победители соседних матчей встречаются в следующем раунде."""
+    winners = season.get("winners") or {}
+    for code, rounds in winners.get("brackets", {}).items():
+        title = f'{lang_name(data.comps[code])} {season["year"] + 1}'
+        columns = []
+        for matches in rounds:
+            games = []
+            for a, b, score in matches:
+                result = score.get("p") or score["g"]
+                winner = a if result[0] > result[1] else b
+                notes = []
+                if score.get("et"):
+                    notes.append(tr("score.et"))
+                if score.get("p"):
+                    notes.append(tr("score.pens", a=result[0], b=result[1]))
+                games.append((a, b, score["g"], winner, " · ".join(notes)))
+            columns.append((stage(KO_STAGE[len(matches) * 2]).capitalize(), games))
+        yield code, title, winners["national"][code], columns
 
 
 def table_preview(rows, club, limit=6):

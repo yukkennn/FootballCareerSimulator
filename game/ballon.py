@@ -6,6 +6,7 @@ from functools import lru_cache
 from .performance import action_index, season_actions
 from .positions import POSITIONS
 from .stats import NAT_PTS, rank_ballon
+from .stars import additional_candidates
 
 POINTS = (15, 12, 10, 8, 7, 5, 4, 3, 2, 1)
 # Число журналистов и веса личной игры, результатов клуба, сборной и решающих матчей.
@@ -114,6 +115,7 @@ def season_vote(career, res, stars, hero=None, coach_club=None):
     """Снимок жюри и его голосов остаётся в сезоне, даже если рейтинг ФИФА изменится."""
     seed, year = career.seed, res["year"]
     eligible = list(stars)
+    eligible.extend(additional_candidates(career.stars, career.world, res, seed, coach_club))
     if hero is not None:
         eligible.append(hero)
     nominees = rank_ballon(list(prepare_candidates(eligible, seed, year)))[:30]

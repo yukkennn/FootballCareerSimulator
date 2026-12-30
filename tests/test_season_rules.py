@@ -13,14 +13,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from game.career import Career
 from game.ballon import POINTS, PROFILES, select_jury, journalist, final_impact, vote, tally_ballots
 from game.performance import season_actions, action_index
-from game.season_view import attributes, badge_file, badges, national_rows, table_preview
+from game.season_view import attributes, badge_file, badges, national_brackets, national_rows, table_preview
 from game.names import report_name
 from game.paths import ROOT
 from game.positions import POSITIONS
 from game.data import GameData
 from game.national import generation_boost, generation_chance, knockout_draw, update_ranking
 from game.euro_draw import draw_league_phase
-from game import coaches, i18n, squad
+from game import ballon, coaches, i18n, squad, stars
 from game.stats import (award_late_stage, award_match_rate, ballon_result_points, ballon_title_bonus,
                         club_award_results, competition_performance, national_award_result, national_finals_comp,
                         rank_ballon, world_cup_points)
@@ -168,6 +168,48 @@ class SeasonRules(unittest.TestCase):
             self.assertEqual(first[code], second[code])
             self.assertEqual(journalist(83, code, first[code]), journalist(83, code, second[code]))
 
+    def test_ballon_does_not_require_star_status(self):
+        palace, league = "eng-crystal-palace", self.data.top_league["ENG"]
+        # Выбираем первый дубль до голосования. Жеребьёвка зависит от порядка множеств.
+        for seed in range(20):
+            c = Career(self.data, "Test Player", "ENG", "ST", seed=seed)
+            w = c.world
+            order = w.initial_qualification[league]
+            order.remove(palace)
+            order.insert(0, palace)
+            res = w.simulate_season(c.year, boost={palace: 42}, players=stars.all_players(c.stars))
+            if res["cont"]["UCL"]["winner"] == palace and res["tables"][league]["order"][0] == palace:
+                break
+        else:
+            self.fail("Не удалось получить контрольный дубль Crystal Palace")
+        elite = stars.simulate(c.stars, w, res, c.rng)
+        self.assertFalse(any(p["club"] == palace for p in elite))
+        state = c.rng.getstate()
+        with patch.object(ballon, "rank_ballon", wraps=rank_ballon) as rank:
+            result = ballon.season_vote(c, res, elite)
+        candidates = rank.call_args.args[0]
+        self.assertCountEqual([p["id"] for p in candidates], [p["id"] for p in stars.all_players(c.stars)])
+        self.assertTrue(any(p["club"] == palace for p in result["top"][:10]))
+        self.assertEqual(c.rng.getstate(), state)
+        size = c.stars["next"]
+        self.assertEqual(result, ballon.season_vote(c, res, elite))
+        self.assertEqual(c.stars["next"], size)
+
+    def test_finalist_coverage_respects_managed_squad(self):
+        c = Career(self.data, "Test Player", "ENG", "ST", seed=12)
+        w = c.world
+        res = w.simulate_season(c.year)
+        club = res["cont"]["UCL"]["winner"]
+        pool = {"list": [], "others": [], "next": 1}
+        stars.complete_finalists(pool, w, res, random.Random(1), coach_club=club)
+        self.assertFalse(stars.players_at(pool, club))
+        stars.complete_finalists(pool, w, res, random.Random(1))
+        for cup in res["cont"].values():
+            for cid, record in cup["res"].items():
+                if record.get("stage") in ("W", "F"):
+                    self.assertEqual({stars.GROUP[p["pos"]] for p in stars.players_at(pool, cid)},
+                                     {"GK", "DEF", "MID", "ATT"})
+
     def test_journalists_count_each_ballot_and_keep_results_after_reload(self):
         career = Career(self.data, "Test Player", "GER", "CM", seed=65)
         career.player.age = 21
@@ -243,6 +285,32 @@ class SeasonRules(unittest.TestCase):
             self.assertIn(f"+{points:.1f}", award_breakdown_lines([winner])[0][1])
             self.assertNotIn("vote_points", result)
             self.assertIn(f"+{raw * 0.75:.1f}", award_breakdown_lines([dict(winner, award_evidence=evidence)])[0][1])
+
+    def test_title_credit_is_tournament_specific_and_scales_double(self):
+        comps = [dict(code=code, name_en=code, name_ru=code, team_games=12,
+                      result={"rank": 1} if code == "league" else
+                      {"stage": "W", "path": [{"stage": "F", "score": {"g": [2, 0]}}]})
+                 for code in ("league", "UCL")]
+
+        def score(games, goals, final, pos="ST", cs=0):
+            results = club_award_results(comps, [dict(games=12, goals=20, assists=0, cs=10),
+                                                  dict(games=games, goals=goals, assists=0, cs=cs)], 100, 1)
+            matches = [dict(code="UCL", minutes=90, goals=1, assists=0, cs=1)] if final else []
+            evidence = dict(games=45, goals=30, assists=5, matches=matches, results=results)
+            player = dict(name="Test", pos=pos, apps=45, ls=100, ovr=90,
+                          award_rate=1, award_late=0, award_evidence=evidence)
+            return rank_ballon([player])[0]
+
+        bench, starter, leader = score(3, 0, False), score(12, 0, False), score(12, 10, True)
+        self.assertLess(bench["parts"]["titles"], starter["parts"]["titles"])
+        self.assertLess(starter["parts"]["titles"], score(12, 10, False)["parts"]["titles"])
+        self.assertLess(score(12, 10, False)["parts"]["titles"], leader["parts"]["titles"])
+        self.assertLess(bench["parts"]["continental_double"], starter["parts"]["continental_double"])
+        self.assertEqual(leader["parts"]["continental_double"], 3)
+        self.assertEqual(leader["award_evidence"]["results"][1]["vote_points"], 22)
+        self.assertIn("3/12", award_breakdown_lines([bench])[0][1])
+        self.assertGreater(score(12, 0, False, "GK", 6)["parts"]["titles"],
+                           score(12, 0, False, "GK", 0)["parts"]["titles"])
 
     def test_ballon_only_best_earned_combination_counts(self):
         def bonus(tier=1, **appearances):
@@ -554,6 +622,39 @@ class SeasonRules(unittest.TestCase):
             icon = badge_file(code, {"year": year + 3})
             self.assertEqual(icon, code + "-cup.svg")
             self.assertTrue((ROOT / "assets" / "competitions" / icon).is_file())
+
+    def test_national_brackets_follow_actual_matches(self):
+        world = World(self.data, random.Random(8))
+        seen = set()
+        pens = False
+        self.assertFalse(list(national_brackets({"winners": {}}, self.data)))
+        for year in range(2026, 2030):
+            res = dict(year=year, nat={}, tables={}, cups={}, supercups={}, cont={})
+            world._national(res)
+            saved = json.loads(json.dumps(world.season_winners(res, self.data.top_league["ENG"])))
+            for code, _, champion, rounds in national_brackets(dict(year=year, winners=saved), self.data):
+                seen.add(code)
+                tournament = res["nat"][code]
+                expected = tournament.get("bracket", tournament["field"])
+                for _, games in rounds:
+                    self.assertEqual([t for a, b, *_ in games for t in (a, b)], expected)
+                    expected = []
+                    for a, b, goals, winner, note in games:
+                        event = next(e for e in res["nat_season"][a] if e["code"] == code and e["kind"] in ("unl", "final"))
+                        path = event["info"]["final_path" if code == "UNL" else "path"]
+                        game = next(m for m in path if m["vs"] == b)
+                        self.assertEqual(winner, a if game["won"] else b)
+                        self.assertEqual(goals, game["score"]["g"])
+                        if game["score"]["et"]:
+                            self.assertIn(i18n.tr("score.et"), note)
+                        if "p" in game["score"]:
+                            pens = True
+                            x, y = game["score"]["p"]
+                            self.assertIn(i18n.tr("score.pens", a=x, b=y), note)
+                        expected.append(winner)
+                self.assertEqual(expected, [champion])
+        self.assertTrue(pens)
+        self.assertEqual(seen, {"WC", "EURO", "CA", "GOLD", "AFCON", "ASIAN", "OFCNC", "UNL"})
 
     def test_group_tables_match_actual_qualification(self):
         world = World(self.data, random.Random(8))
