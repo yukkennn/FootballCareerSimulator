@@ -95,8 +95,15 @@
 .nat-row { padding: 15px 18px; }
 .nat-row + .nat-row { border-top: 1px solid var(--line); }
 .nat-row > div { color: var(--muted); margin: 8px 0; }
-.nat-row ol { margin: 0; }
-.nat-row li { padding-block: 4px; }
+.nat-group { margin: 0 -18px -15px; }
+.nat-row .nat-group summary { padding: 12px 18px; }
+.nat-group .tbl { font-variant-numeric: tabular-nums; }
+.nat-group .tbl td:nth-child(2) { text-align: left; }
+.nat-group .tbl td:last-child { overflow-wrap: anywhere; }
+@container (max-width: 400px) {
+  .nat-group .tbl.routes tr { grid-template-columns: 23px minmax(0,1fr) 24px 50px 42px 28px; }
+  .nat-group .tbl.routes :is(th,td) { font-size: 12px; }
+}
 .season .comps :is(td, th):not(:first-child) { white-space: nowrap; }
 
 /* Таблицы и победители */

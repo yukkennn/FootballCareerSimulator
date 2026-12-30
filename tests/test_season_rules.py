@@ -549,6 +549,46 @@ class SeasonRules(unittest.TestCase):
         self.assertEqual(badge_file("cup", {"league_country": "ESP"}), "ESP-cup.png")
         self.assertEqual(badge_file("UCL", {}), "UCL.png")
         self.assertIsNone(badge_file("friendly", {}))
+        for code, year in (("WC", 2026), ("EURO", 2028), ("CWC", 2025)):
+            self.assertEqual(badge_file(code, {"year": year - 1}), code + ".png")
+            icon = badge_file(code, {"year": year + 3})
+            self.assertEqual(icon, code + "-cup.svg")
+            self.assertTrue((ROOT / "assets" / "competitions" / icon).is_file())
+
+    def test_group_tables_match_actual_qualification(self):
+        world = World(self.data, random.Random(8))
+        routes = set()
+        for year in (2027, 2028, 2029, 2031):
+            res = {"year": year, "nat": {}}
+            world._national(res)
+            for team, events in res["nat_season"].items():
+                for event in events:
+                    kind, info = event["kind"], event["info"]
+                    if kind not in ("qual", "final", "unl"):
+                        continue
+                    rows = info["standings"]
+                    rank = info.get("pos", info.get("gpos"))
+                    code, w, d, l, gf, ga, points, route = rows[rank - 1]
+                    self.assertEqual(team, code)
+                    self.assertEqual(w + d + l, (len(rows) - 1) * (1 if kind == "final" else 2))
+                    self.assertEqual(points, 3 * w + d)
+                    self.assertEqual(points, info.get("pts", info.get("gpts")))
+                    self.assertEqual(sum(r[4] - r[5] for r in rows), 0)
+                    routes.add(route)
+                    if kind == "unl":
+                        self.assertEqual(route == "finals", "finals" in info)
+                        if not info.get("finals"):
+                            self.assertEqual(route, info.get("move", {}).get("dir", ""))
+                        continue
+                    tournament = res["nat"][event["code"]]
+                    if kind == "final":
+                        self.assertEqual(route == "knockout", team in tournament["bracket"])
+                    else:
+                        self.assertEqual([r[0] for r in rows], info["table"])
+                        self.assertEqual(route in ("po", "po_ic"), "po" in info)
+                        self.assertEqual(route in ("ic", "po_ic"), "ic" in info)
+                        self.assertEqual(route == "direct", team in tournament["field"] and not (info.get("po") or info.get("ic")))
+        self.assertTrue({"direct", "po", "ic", "up", "down", "finals", "knockout", ""} <= routes)
 
     def test_national_appearances_and_coach_preview(self):
         game = dict(kind="friendly", games=2, team_games=4, info={})

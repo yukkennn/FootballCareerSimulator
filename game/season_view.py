@@ -7,7 +7,7 @@ from . import i18n
 from .i18n import tr
 from .paths import DATA
 from .positions import attr_names
-from .text import lang_name, nat_result, stage
+from .text import group_letter, lang_name, nat_result, stage
 
 
 @lru_cache(maxsize=1)
@@ -17,7 +17,12 @@ def badges():
         return {row["competition"]: row["file"] for row in csv.DictReader(f)}
 
 
+DATED_BADGES = {"WC": 2026, "EURO": 2028, "CWC": 2025}
+
+
 def badge_file(code, season):
+    if code in DATED_BADGES and (season or {}).get("year") != DATED_BADGES[code] - 1:
+        return f"{code}-cup.svg"
     if code == "league":
         code = season.get("league")
     elif code in ("cup", "league_cup", "supercup"):
@@ -89,9 +94,29 @@ def national_rows(s, d, nation):
         result = escape(nat_result(e, d, opponent))
         for key, label in opponents.items():
             result = result.replace(key, label)
-        group = (e.get("info") or {}).get("table") if e["kind"] in ("unl", "qual") else None
+        group = national_group(e, nation)
         if result or appearances:
             yield e, appearances, result, group
+
+
+def national_group(event, nation):
+    info = event.get("info") or {}
+    standings = info.get("standings")
+    if not standings and not info.get("table"):
+        return None
+    number = info.get("group")
+    group = number if event["kind"] == "unl" or not number else group_letter(number)
+    title = tr("group.title", g=group) if group else tr("season.group")
+    head = ["#", tr("group.team")]
+    if not standings:  # В старых сохранениях известен только порядок сборных.
+        return title, head, [([i, nation(code)], code, "") for i, code in enumerate(info["table"], 1)]
+    head.extend([tr("tbl.p"), "-".join(tr("tbl." + x) for x in "wdl"), tr("tbl.goals"), tr("tbl.pts"), tr("group.route")])
+    rows = []
+    for i, (code, w, draw, loss, gf, ga, pts, route) in enumerate(standings, 1):
+        cells = [i, nation(code), w + draw + loss, f"{w}-{draw}-{loss}", f"{gf}:{ga}", pts,
+                 tr("group." + route) if route else ""]
+        rows.append((cells, code, route))
+    return title, head, rows
 
 
 def table_preview(rows, club, limit=6):

@@ -874,9 +874,9 @@ class World:
         return (a if win else b), sc
 
     def _nat_rr(self, g, double=True, importance=25, results=None):
-        """Круговой турнир сборных. -> список (сборная, очки, разница, забито, матчей) по местам."""
+        """Итоги для жеребьёвки и общая таблица группы до стыков и плей-офф."""
         rng = self.rng
-        pts, gd, gf, gm = ({t: 0 for t in g} for _ in range(4))
+        pts, gd, gf, gm, wins = ({t: 0 for t in g} for _ in range(5))
         for i in range(len(g)):
             for j in range(i + 1, len(g)):
                 legs = [(g[i], g[j]), (g[j], g[i])] if double else [(g[i], g[j])]
@@ -889,11 +889,15 @@ class World:
                                 {"stage": "GS", "vs": rival, "score": {"g": score}})
                     update_ranking(self.fifa, h, a, {"g": (x, y)}, importance)
                     gd[h] += x - y; gd[a] += y - x; gf[h] += x; gf[a] += y; gm[h] += 1; gm[a] += 1
-                    if x > y: pts[h] += 3
-                    elif x < y: pts[a] += 3
+                    if x > y: pts[h] += 3; wins[h] += 1
+                    elif x < y: pts[a] += 3; wins[a] += 1
                     else: pts[h] += 1; pts[a] += 1
         order = sorted(g, key=lambda t: (pts[t], gd[t], gf[t], rng.random()), reverse=True)
-        return [(t, pts[t], gd[t], gf[t], gm[t]) for t in order]
+        standings = []
+        for t in order:
+            draws = pts[t] - 3 * wins[t]
+            standings.append([t, wins[t], draws, gm[t] - wins[t] - draws, gf[t], gf[t] - gd[t], pts[t], ""])
+        return [(t, pts[t], gd[t], gf[t], gm[t]) for t in order], standings
 
     def _seed_groups(self, teams, G, noise=3.0):
         seeded = sorted(teams, key=lambda c: -(self.fifa[c] / 13 + self.rng.gauss(0, noise)))
@@ -932,11 +936,11 @@ class World:
         G = max(1, min(G, len(cands)))
         qualified, rest = [], []
         for gi, g in enumerate(self._seed_groups(cands, G)):
-            table = self._nat_rr(g, double=True)
+            table, standings = self._nat_rr(g, double=True)
             names = [t[0] for t in table]
             for pos, (c, pts, gd, gf, gm) in enumerate(table, 1):
                 info[c] = {"group": gi + 1, "pos": pos, "pts": pts, "gd": gd, "n": len(g), "table": names, "res": "OUT",
-                           "games": gm, "opp": self._opp(c, names)}
+                           "games": gm, "opp": self._opp(c, names), "standings": standings}
                 if pos <= direct:
                     qualified.append(c); info[c]["res"] = "Q"
                 else:
@@ -1005,6 +1009,10 @@ class World:
         field = list(hosts)
         def add(infos):
             for c, inf in infos.items():
+                # Стыки могут идти в два этапа. Победитель стыков не получал прямую путёвку.
+                route = ("po_ic" if "po" in inf and "ic" in inf else "po" if "po" in inf else
+                         "ic" if "ic" in inf else "direct" if inf["res"] == "Q" else "")
+                inf["standings"][inf["pos"] - 1][-1] = route
                 season[c].append({"kind": "qual", "code": code, "year": tyear, "games": inf["games"], "opp": inf["opp"], "info": inf})
         if code == "WC":
             ic, infos_all = [], {}
@@ -1072,11 +1080,11 @@ class World:
         firsts, seconds, thirds = [], [], []
         opps = {t: [] for t in field}
         for gi, g in enumerate(groups):
-            table = self._nat_rr(g, double=False, importance=importance,
+            table, standings = self._nat_rr(g, double=False, importance=importance,
                                  results=res if code in ("WC", "EURO", "CA") else None)
             names = [t[0] for t in table]
             for pos, (c, pts, gd, gf, gm) in enumerate(table, 1):
-                res[c].update(group=gi + 1, gpos=pos, gpts=pts, games=gm)
+                res[c].update(group=gi + 1, gpos=pos, gpts=pts, games=gm, standings=standings)
                 opps[c] += [o for o in names if o != c]
             firsts.append(names[0]); seconds.append(names[1])
             if len(table) > 2:
@@ -1084,6 +1092,9 @@ class World:
         need = ADVANCE.get(n, 4) - len(firsts) - len(seconds)
         ko = knockout_draw(firsts, seconds, {g: t for *_, g, t in sorted(thirds, reverse=True)[:need]})
         bracket = ko[:]
+        for team in bracket:
+            entry = res[team]
+            entry["standings"][entry["gpos"] - 1][-1] = "knockout"
         while len(ko) > 1:
             nxt = []
             size = len(ko)
@@ -1120,11 +1131,11 @@ class World:
                 continue
             G = max(1, round(len(teams) / 4))
             for gi, g in enumerate(self._seed_groups(teams, G, noise=1.0)):
-                table = self._nat_rr(g, double=True, importance=15)
+                table, standings = self._nat_rr(g, double=True, importance=15)
                 names = [t[0] for t in table]
                 for pos, (c, pts, gd, gf, gm) in enumerate(table, 1):
                     infos[c] = {"league": L, "group": gi + 1, "pos": pos, "pts": pts, "n": len(g), "table": names, "games": gm,
-                                "opp": self._opp(c, names)}
+                                "opp": self._opp(c, names), "standings": standings}
                 if L == "A":
                     finals.append(names[0])
                 elif len(names) >= 3:
@@ -1160,6 +1171,8 @@ class World:
                 stage[t] = "W" if t == w else "F"
             res["nat"]["UNL"] = {"field": finals, "stage": stage, "winner": w, "res": {}}
         for c, inf in infos.items():
+            route = "finals" if inf.get("finals") else inf.get("move", {}).get("dir", "")
+            inf["standings"][inf["pos"] - 1][-1] = route
             season[c].append({"kind": "unl", "code": "UNL", "year": tyear, "games": inf["games"], "opp": inf["opp"], "info": inf})
 
     # ---------- клуб за сезон: все турниры ----------

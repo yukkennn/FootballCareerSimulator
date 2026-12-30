@@ -682,6 +682,24 @@ def club_qualification_html(s, d):
     text = qualification_text(s, d)
     return f"<div style='margin:4px 12px; color:{theme.GOLD}'>{escape(text)}</div>" if text else ""
 
+def _national_group_html(group, me):
+    title, head, records = group
+    rows = ["<tr>" + "".join(_td(v, "left" if i in (1, 6) else "center", theme.MUTED, True)
+                            for i, v in enumerate(head)) + "</tr>"]
+    for cells, code, route in records:
+        mine = code == me
+        bg = MY_ROW_BG if mine else None
+        color = theme.GROUP_COLORS.get(route)
+        row = []
+        for i, value in enumerate(cells):
+            col = color if i == 6 else (theme.ACCENT if mine else theme.TEXT)
+            if i == 0 and color:
+                value = f"<span style='color:{color}'>▎</span>{value}"
+            row.append(_td(value, "left" if i in (1, 6) else "center", col, mine or i == 5, bg))
+        rows.append("<tr>" + "".join(row) + "</tr>")
+    return _caption(title) + _report_table(rows)
+
+
 def national_html(c, d, s):
     def nation(code):
         return flag(d, code) + escape(d.country_name(code, i18n.LANG))
@@ -697,16 +715,16 @@ def national_html(c, d, s):
             cells = [name, apps] + ([] if c.pos == "GK" else [e["goals"], e["assists"]])
             personal.append("<tr>" + "".join(_td(v, "left") for v in cells) + "</tr>")
         if result:
+            results.append(_report_table(["<tr>" + _td(name, "left", width="35%") + _td(result, "left") + "</tr>"]))
             if group:
-                result += "<br>" + " · ".join(f"{i}. {nation(code)}" for i, code in enumerate(group, 1))
-            results.append("<tr>" + _td(name, "left", width="35%") + _td(result, "left") + "</tr>")
+                results.append(_national_group_html(group, c.nat))
     if personal:
         intl = s["intl"]
         h.append(_report_table(["<tr>" + "".join(_td(v, "left", theme.MUTED) for v in head) + "</tr>"] + personal))
         h.append(_caption(tr("season.appearances")))
         h.append(_caption(intl_line(intl["caps"], intl["goals"], intl["assists"]), theme.TEXT))
     if results:
-        h.append(f"<div style='margin:12px'><b>{tr('season.results')}</b></div>" + _report_table(results))
+        h.append(f"<div style='margin:12px'><b>{tr('season.results')}</b></div>" + "".join(results))
     return "".join(h)
 
 

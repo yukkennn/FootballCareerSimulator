@@ -89,7 +89,8 @@ def check_winners(app, season, html):
     for code, expected_year in (("WC", 2030), ("EURO", 2028)):
         if season["year"] + 1 == expected_year:
             assert winners["national"][code] in app.d.countries
-            assert f'assets/competitions/{code}.png' in preview
+            badge = "EURO.png" if code == "EURO" else "WC-cup.svg"
+            assert f'assets/competitions/{badge}' in preview
             assert f'</span>{lang_name(app.d.comps[code])}</span>' in preview
         elif season["year"] + 1 < expected_year:
             assert code not in winners["national"]

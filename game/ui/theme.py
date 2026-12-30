@@ -1,6 +1,10 @@
 BG, PANEL, PANEL2, TEXT, MUTED, ACCENT, GOLD, RED = "#10141a", "#1a212b", "#232c39", "#e8ecf1", "#8d98a8", "#2ecc71", "#f5c542", "#e55353"
 AWARD, AWARD_BG = "#7de3ff", "#15303b"          # личные награды: голубой (трофеи команды - золотые)
 NATIONAL = "#ffa25c"                            # трофеи сборной
+GROUP_COLORS = {
+    "direct": "#59d998", "po": "#ffd177", "ic": "#ffab61", "po_ic": "#ffab61",
+    "knockout": "#77b5ff", "finals": "#77b5ff", "up": "#59d998", "down": "#ff8085",
+}
 LEAGUE_COLORS = {
     "UCL": "#77b5ff", "UEL": "#ffab61", "UECL": "#59d998",
     "LIB": "#77b5ff", "SUD": "#ffab61", "ACLE": "#77b5ff", "CCC": "#77b5ff",

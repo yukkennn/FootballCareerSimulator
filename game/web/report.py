@@ -337,6 +337,19 @@ def _club_stats(c, d, s):
     return _card(esc(s["club_name"]), body)
 
 
+def _national_group(group, me):
+    title, head, records = group
+    rows = []
+    for cells, code, route in records:
+        color = theme.GROUP_COLORS.get(route)
+        if color:
+            cells = [*cells[:-1], f'<span style="color:{color}">{esc(cells[-1])}</span>']
+        rows.append(_tr(cells, "me" if code == me else "", color))
+    table = _table(head, rows, "league routes" if len(head) > 2 else "league")
+    return (f'<details class="sub nat-group"><summary>{esc(title)}</summary>'
+            f'<div class="standings">{table}</div></details>')
+
+
 def _national(c, d, s):
     intl = s.get("intl") or {}
     rows, results = [], []
@@ -348,10 +361,7 @@ def _national(c, d, s):
             rows.append(_tr([badge + name, apps] + ([] if gk else [e["goals"], e["assists"]])))
         if not description:
             continue
-        group = ""
-        if places:
-            items = "".join(f'<li class="{"ok" if code == c.nat else ""}">{_nation(d, code)}</li>' for code in places)
-            group = f'<details class="sub"><summary>{tr("season.group")}</summary><ol>{items}</ol></details>'
+        group = _national_group(places, c.nat) if places else ""
         results.append(f'<div class="nat-row"><b>{badge}{name}</b><div>{description}</div>{group}</div>')
     body = f'<div class="cap">{esc(national_status(s))}</div>'
     if rows:
