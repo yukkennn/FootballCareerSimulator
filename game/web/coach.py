@@ -136,7 +136,7 @@ def meter(value):
     return f'<div class="meter"><i style="width:{v:.0f}%;background:{anger_color(value)}"></i><span>{value:.0f} / 100</span></div>'
 
 def chips(act, items, current):
-    return '<div class="tabs">' + "".join(f'<button class="chip{" on" if k == current else ""}" data-act="{act}" data-arg="{esc(k)}">{esc(t)}</button>'
+    return '<div class="tabs">' + "".join(f'<button class="chip{" on" if k == current else ""}" aria-pressed="{str(k == current).lower()}" data-act="{act}" data-arg="{esc(k)}">{esc(t)}</button>'
                                          for k, t in items) + "</div>"
 
 def select(onchange, options, current, label=None):
@@ -336,7 +336,10 @@ class CoachScreens:
                              f'<td style="color:{fit_col}">{fit:.0f}%</td><td class="muted">{esc(eur(price(p["ovr"], p["age"], p["pot"])))}</td>'
                              f'<td class="l" style="color:{stc or role_col}">{esc(stt or role_txt)}</td>'
                              + (f'<td class="l">{buttons}</td>' if sell else "") + "</tr>")
-            out.append(f'<div class="blk m-only"><div class="bh">{esc(tr("line." + ln))} ({len(group)})</div>{"".join(rows)}</div>')
+            bids = sum(p["id"] in offers for p in group) if sell else 0
+            notice = f'<span class="gold"> · {esc(tr("web.bids", n=bids))}</span>' if bids else ""
+            out.append(f'<details class="blk m-only staff-line" data-fold="{ln}"><summary>{esc(tr("line." + ln))} '
+                       f'({len(group)}){notice}</summary>{"".join(rows)}</details>')
             span = 9 if sell else 8
             trows.insert(len(trows) - len(group), f'<tr class="grp"><td colspan="{span}" class="l">{esc(tr("line." + ln))} ({len(group)})</td></tr>')
         heads = ["pos", "player", "age", "ovr", "pot", "fit", "value", "role"]
@@ -361,7 +364,8 @@ class CoachScreens:
                     txt += " · " + status_text(x, s["club"])[0]
                 sel = " selected" if p and p["id"] == x["id"] else ""
                 o.append(f'<option value="{i}|{esc(x["id"])}"{sel}>{esc(txt)}</option>')
-            rows.append(f'<div class="slot"><b>{esc(slot)}</b><select data-onchange="lineup_set">{"".join(o)}</select></div>')
+            rows.append(f'<label class="slot"><b>{esc(slot)}</b><select aria-label="{esc(slot)} · {i+1}" '
+                        f'data-onchange="lineup_set">{"".join(o)}</select></label>')
         rl = squad_mod.roles(c, f)
         cnt = tr("role.counts", x=sum(1 for v in rl.values() if v == "xi"), r=sum(1 for v in rl.values() if v == "rot"),
                  s=sum(1 for v in rl.values() if v == "res"))
@@ -420,7 +424,7 @@ class CoachScreens:
         if checkpoint:
             self.career.coach["tactic"] = t
             self.save()
-        return {"html": {"#tactic_hint": esc(self._tactic_hint(t))}, "save": checkpoint}
+        return {"html": {"#tactic_hint": esc(self._tactic_hint(t)), "#plan-tactic": esc(tactic_name(t))}, "save": checkpoint}
 
     def formation_select(self, act):
         c = self.career
@@ -436,6 +440,7 @@ class CoachScreens:
         c, d, w, s = self.career, self.d, self.career.world, self.career.coach
         body = (f'<p class="muted">{esc(tr("coach.reason." + (s.get("offer_reason") or "start")))}</p>'
                 f'<p class="gold">{esc(tr("coach.you", r=f"{s['rating']:.0f}", p=f"{s['rep']:.0f}", a=c.player.age))}</p>')
+        body += '<div class="club-list">'
         for i, o in enumerate(s["offers"]):
             lg = w.league_of(o["club"])
             lines = [tr("coach.target", t=kind_text(o["kind"])), tr("coach.patience", p=patience_text(o["pressure"])),
@@ -449,8 +454,10 @@ class CoachScreens:
             if rt:
                 tags.append(rt); good = good and rgood
             body += club_card(d.clubs[o["club"]], f"{lg['name']} · {d.country_name(lg['country'], i18n.LANG)}", w.stars(o["club"]), lines,
-                              esc(tr("coach.choose")), "coach_accept", str(i), tag=" · ".join(tags) or None, tag_home=good)
-        footer = btn(esc(tr("coach.retire")), "coach_retire", kind="danger")
+                              esc(tr("coach.choose")), "coach_accept", str(i), tag=" · ".join(tags) or None, tag_home=good,
+                              country_flag=flag(lg["country"], d))
+        body += "</div>"
+        footer = btn(esc(tr("career.retire")), "coach_retire", kind="danger")
         if s.get("can_stay") and s.get("club"):
             footer += btn(esc(tr("coach.stay", club=d.clubs[s["club"]]["name"])), "coach_accept", "stay", "primary")
         return self.screen(esc(tr("coach.offers_title")), body, footer, left=self.menu_btn())
@@ -471,18 +478,21 @@ class CoachScreens:
         cid = s["club"]; cl = d.clubs[cid]; lg = w.league_of(cid)
         cc = c.coaching()
         rank, n, kind = cc.expected(cid)
-        head = (f'<div class="panel club-h">{logo(cl, 56)}<div><div class="h2">{esc(cl["name"])}</div>'
-                f'<div class="muted small">{esc(tr("coach.header_sub", league=lg["name"], country=d.country_name(lg["country"], i18n.LANG), stars=stars_text(w.stars(cid)), ovr=round(w.team_ovr(cid))))}</div>'
+        head = (f'<div class="club-h">{logo(cl, 56)}<div><div class="h2">{esc(cl["name"])}</div>'
+                f'<div class="muted small">{flag(lg["country"], d)}{esc(tr("coach.header_sub", league=lg["name"], country=d.country_name(lg["country"], i18n.LANG), stars=stars_text(w.stars(cid)), ovr=round(w.team_ovr(cid))))}</div>'
                 f'<div class="gold small">{flag(c.nat, d)}{esc(report_name(c.name))} · {esc(tr("career.age", n=c.player.age))}</div></div></div>')
-        info = kv([(tr("coach.info_rating"), f"{s['rating']:.0f}"), (tr("coach.info_rep"), f"{s['rep']:.0f}"),
+        stats = [(tr("coach.info_rating"), f"{s['rating']:.0f}"), (tr("coach.info_rep"), f"{s['rep']:.0f}"),
                    (tr("coach.budget"), eur(s.get("budget", 0.0))), (tr("coach.info_contract"), tr("coach.years_left", n=s["contract_left"])),
                    (tr("coach.info_project"), tr("coach.project." + s["project"])),
-                   (tr("coach.info_target"), tr("coach.target_place", t=kind_text(kind), r=rank, n=n))])
-        anger = (f'<div class="panel"><div class="h2">{esc(tr("coach.anger"))}</div>{meter(s["anger"])}'
+                   (tr("coach.info_target"), tr("coach.target_place", t=kind_text(kind), r=rank, n=n))]
+        info = '<dl class="staff-stats">' + "".join(f'<div><dt>{esc(k)}</dt><dd>{esc(v)}</dd></div>' for k, v in stats) + '</dl>'
+        anger = (f'<div class="board"><div class="b">{esc(tr("coach.anger"))}</div>{meter(s["anger"])}'
                  f'<div class="muted small">{esc(tr("coach.anger_hint"))} · {esc(tr("coach.patience", p=patience_text(pressure(w.score[cid], s["project"]))))}</div></div>')
         tactic = self.ctx.get("tactic") or s.get("tactic", "balanced")
-        setup = (f'<div class="panel">{self.formation_select("c_formation")}{pitch_html(c, d)}{self.rotation_select("c_rotation")}'
-                 f'{self.tactic_html(tr("tactic.title"), tactic)}</div>')
+        setup = (f'<details class="staff-plan dopen" data-fold="plan"><summary>{esc(tr("web.plan"))} · '
+                 f'{esc(squad_mod.formation_parts(s.get("formation", squad_mod.DEFAULT_FORMATION))[0])} · <span id="plan-tactic">{esc(tactic_name(tactic))}</span></summary>'
+                 f'<div class="plan-controls">{self.formation_select("c_formation")}{self.rotation_select("c_rotation")}'
+                 f'{self.tactic_html(tr("tactic.title"), tactic)}{pitch_html(c, d)}</div></details>')
         tab = self.ctx.get("tab") or "squad"
         tabs = chips("ctab", [("squad", tr("tab.squad")), ("lineup", tr("tab.lineup")), ("seasons", tr("tab.seasons"))], tab)
         if tab == "squad":
@@ -491,10 +501,10 @@ class CoachScreens:
             content = self.lineup_html()
         else:
             content = self.coach_seasons_html() + self.records_html(4)
-        body = (head.replace('class="panel club-h"', 'class="panel club-h a-head"', 1) + f'<div class="a-left">{info}{anger}{setup}</div>'
+        body = (f'<div class="a-head staff-banner">{head}{info}{anger}</div><div class="a-left">{setup}</div>'
                 + f'<div class="a-right">{tabs}{content}<p class="muted small">{esc(tr("career.autosave"))}</p></div>')
-        footer = btn(esc(tr("coach.retire")), "coach_retire", kind="danger") + btn(svg("play") + esc(tr("coach.play_half")), "coach_play", kind="primary")
-        return self.screen(esc(cl["name"]), body, footer, left=self.menu_btn())
+        footer = btn(esc(tr("career.retire")), "coach_retire", kind="danger") + btn(svg("play") + esc(tr("coach.play_half")), "coach_play", kind="primary")
+        return self.screen(esc(tr("web.staff")), body, footer, left=self.menu_btn())
 
     def a_ctab(self, tab):
         self.ctx["tab"] = tab
@@ -542,12 +552,15 @@ class CoachScreens:
         team, start = tw.rating(), win["start_ovr"]
         rank, n, kind = c.coaching().expected(cid)
         tl = tr("tw.team_change", a=f"{start:.1f}", b=f"{team:.1f}") if abs(team - start) > 0.05 else tr("tw.team", o=f"{team:.1f}")
-        head = (f'<div class="panel"><div class="h2 gold">{esc(tr("tw.budget", b=eur(s["budget"])))}</div><div class="b">{esc(tl)}</div>'
-                f'<div class="muted small">{esc(tr("tw.target", t=kind_text(kind), r=rank))}</div>{self.formation_select("tw_formation")}</div>')
+        head = (f'<div class="staff-banner window-head">{logo(d.clubs[cid], 44)}<div><strong>{esc(d.clubs[cid]["name"])}</strong>'
+                f'<div class="muted small">{esc(tr("tw.target", t=kind_text(kind), r=rank))}</div></div>'
+                f'<div class="window-funds"><strong>{esc(tr("tw.budget", b=eur(s["budget"])))}</strong><div class="small">{esc(tl)}</div></div></div>')
         # ротация и тактика на половину сезона, которая начнётся после окна: состав изменился - можно перестроить игру
         half = tr("tactic.title") if win["kind"] == "summer" else tr("mid.second_half")
-        setup = (f'<div class="panel tw-setup">{self.rotation_select("tw_rotation")}'
-                 f'{self.tactic_html(half, self.ctx.get("tactic") or s.get("tactic", "balanced"))}</div>')
+        setup = (f'<details class="staff-plan" data-fold="plan"><summary>{esc(tr("web.plan"))} · '
+                 f'{esc(formation_name(s.get("formation", squad_mod.DEFAULT_FORMATION)))}</summary>'
+                 f'<div class="plan-controls">{self.formation_select("tw_formation")}{self.rotation_select("tw_rotation")}'
+                 f'<div>{self.tactic_html(half, self.ctx.get("tactic") or s.get("tactic", "balanced"))}</div></div></details>')
         notes = []
         if win.get("academy"):
             notes.append(tr("tw.academy_new", n=", ".join(f"{a['name']} ({a['pos']}, {a['ovr']:.0f})" for a in win["academy"])))
@@ -557,20 +570,23 @@ class CoachScreens:
             notes.append(tr("tw.returned", n=", ".join(f"{a['name']} ({a['pos']}, {a['ovr']:.0f})" for a in win["returned"])))
         if win.get("loans_ended"):
             notes.append(tr("tw.loans_ended", n=", ".join(f"{a['name']} ({a['pos']}, {a['ovr']:.0f})" for a in win["loans_ended"])))
-        if tw.squad_full():
-            notes.append(tr("tw.full", n=squad_mod.MAX_SQUAD))
+        warning = (f'<p class="gold small">{esc(tr("tw.full", n=squad_mod.MAX_SQUAD))}</p>'
+                   if tw.squad_full() else "")
         if win["log"]:
             notes.append(tr("tw.deals") + ": " + "; ".join(deal_text(m) + (f" ({m['d']:+.1f})" if m.get("d") else "") for m in win["log"]))
         notes_html = "".join(f'<p class="muted small">{esc(x)}</p>' for x in notes)
+        if notes:
+            notes_html = (f'<details class="staff-plan" data-fold="news"><summary>{esc(tr("web.window_news"))} ({len(notes)})</summary>'
+                          f'<div class="window-notes">{notes_html}</div></details>')
         tab = win.get("wtab") or "market"
         n_lo = sum(1 for o in win.get("loan_offers", []) if not o["done"])
         players = squad_mod.squad(c)
-        tabs = chips("tw_tab", [("market", tr("tw.tab_market")), ("squad", tr("tw.squad") + f" ({len(players)})"), ("lineup", tr("tab.lineup")),
+        tabs = chips("tw_tab", [("market", tr("tw.tab_market")), ("squad", tr("tab.squad") + f" ({len(players)})"), ("lineup", tr("tab.lineup")),
                                 ("loans", tr("tw.tab_loans") + (f" ({n_lo})" if n_lo else "")),
                                 ("scouts", tr("tw.tab_scouts") + f" ({len(s.get('scouts') or [])})")], tab)
         content = {"market": self.market_html, "squad": lambda: self.squad_html(sell=True), "lineup": lambda: self.lineup_html(pitch=True),
                    "loans": self.loans_html, "scouts": self.scouts_html}[tab]()
-        body = head + setup + notes_html + tabs + content + f'<p class="muted small">{esc(tr("tw.hint"))}</p>'
+        body = head + f'<div class="window-tools">{setup}{notes_html}</div>' + warning + tabs + content + f'<p class="muted small">{esc(tr("tw.hint"))}</p>'
         title = tr("tw." + win["kind"], y=c.year if win["kind"] == "summer" else c.year + 1)
         return self.screen(esc(title), body, btn(esc(tr("tw.done")), "tw_done", kind="primary", extra="data-busy"))
 
@@ -632,6 +648,8 @@ class CoachScreens:
                          f'<td>{eff}</td><td class="l">{b}</td></tr>')
         th = "".join(f'<th{" class=l" if k in ("player", "club") else ""}>{esc(tr("col." + k))}</th>'
                      for k in ("player", "pos", "age", "ovr", "pot", "club", "price", "effect")) + "<th></th>"
+        if filt and not cards and win["cands"]:
+            out.append(f'<p class="muted">{esc(tr("web.no_line"))}</p>')
         if cards:
             out.append(f'<div class="m-only mk-cards">{"".join(cards)}</div>'
                        f'<div class="d-only twrap"><table class="tbl wide"><thead><tr>{th}</tr></thead><tbody>{"".join(trows)}</tbody></table></div>')
@@ -772,26 +790,26 @@ class CoachScreens:
         cid = s["club"]
         msg = tr("mid.fired") if mid["fired"] else tr("mid.warn") if mid["anger"] >= 70 else tr("mid.ok")
         mc = theme.RED if mid["fired"] or mid["anger"] >= 70 else theme.ACCENT
-        # широкий экран (как в десктопной версии): сверху итог половины | тактика, снизу события и таблица | основа
-        top = (f'<div class="panel"><div class="h2">{esc(tr("mid.place", r=mid["rank"], n=mid["n"], t=kind_text(mid["kind"]), e=mid["target"]))}</div>'
+        top = (f'<div class="staff-banner mid-progress">{logo(d.clubs[cid], 48)}<div><strong>{esc(d.clubs[cid]["name"])}</strong><div>{esc(tr("mid.place", r=mid["rank"], n=mid["n"], t=kind_text(mid["kind"]), e=mid["target"]))}</div>'
                f'<div>{esc(tr("mid.anger", a=f"{mid['anger_before']:.0f}", b=f"{mid['anger']:.0f}"))}</div>{meter(mid["anger"])}'
-               f'<div class="b" style="color:{mc}">{esc(msg)}</div></div>')
+               f'<div class="b" style="color:{mc}">{esc(msg)}</div></div></div>')
         left, right = "", ""
         if not mid["fired"]:
             tactic = self.ctx.get("tactic") or s.get("tactic", "balanced")
-            top += (f'<div class="panel">{self.tactic_html(tr("mid.second_half"), tactic)}{self.formation_select("m_formation")}'
-                    f'{pitch_html(c, d)}{self.rotation_select("m_rotation")}</div>')
+            right = (f'<details class="staff-plan dopen" data-fold="plan"><summary>{esc(tr("mid.second_half"))}</summary>'
+                     f'<div class="plan-controls">{self.formation_select("m_formation")}{self.rotation_select("m_rotation")}'
+                     f'{self.tactic_html(tr("tactic.title"), tactic)}{pitch_html(c, d)}</div></details>')
             ev = squad_events_html(mid.get("squad_events") or [])
             if ev:
                 left += f'<div class="blk"><div class="bh">{esc(tr("sqev.title"))}</div><div class="pad lines">{ev}</div></div>'
-            right = f'<details class="panel dopen"><summary class="b">{esc(tr("tab.lineup"))}</summary>{self.lineup_html()}</details>'
+            right += f'<details class="panel" data-fold="lineup"><summary class="b">{esc(tr("tab.lineup"))}</summary>{self.lineup_html()}</details>'
         lg = d.leagues[mid["lid"]]
         x = {"code": "league", "league": mid["lid"], "league_country": lg["country"],
              "name_ru": f"{tr('mid.table')}: {lg['name']}", "name_en": f"{tr('mid.table')}: {lg['name']}", "table": mid["table"],
              "destinations": mid.get("destinations"), "provisional": True,
              "result": {"rank": mid["rank"], "n": mid["n"], "pts": next(r[6] for r in mid["table"] if r[0] == cid)}}
         left += '<div class="blk">' + league_table_html(x, d, cid, x).replace("<details", "<details open", 1) + "</div>"
-        body = f'<div class="m-top">{top}</div><div class="m-bot"><div class="s-l">{left}</div><div class="s-r">{right}</div></div>'
+        body = top + (f'<div class="m-bot"><div class="s-r">{right}</div><div class="s-l">{left}</div></div>' if right else left)
         footer = ""
         if not mid["fired"]:
             footer += btn(esc(tr("tw.winter_btn")), "mid_winter")

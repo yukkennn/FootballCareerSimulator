@@ -258,7 +258,7 @@ details.panel[open] > .panel { border: 0; padding: 8px 0 0; }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
 
 /* --- колонки и таблицы (на телефоне - друг под другом) */
-.s-cols, .s-l, .s-r, .a-left, .a-right, .a-seasons, .a-info, .m-top, .m-bot { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.s-cols, .s-l, .s-r, .a-left, .a-right, .a-seasons, .a-info, .m-bot { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .twrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
 .tbl.wide td, .tbl.wide th { white-space: nowrap; padding: 7px 8px; }
 .tbl .l, .tbl th.l { text-align: left; }
@@ -315,7 +315,7 @@ details.panel[open] > .panel { border: 0; padding: 8px 0 0; }
   /* итоги карьеры */
 
   /* тренер: слева клуб, руководство, схема и тактика; справа вкладки */
-  .v-coach { display: grid; grid-template-columns: 360px 1fr; grid-template-areas: "head head" "left right"; align-items: start; }
+  .v-coach { display: grid; grid-template-areas: "head head" "left right"; align-items: start; }
   .v-coach .a-left { grid-area: left; }
   .v-coach .a-right { grid-area: right; }
   .mk-tools { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
@@ -323,14 +323,9 @@ details.panel[open] > .panel { border: 0; padding: 8px 0 0; }
   .mk-tools select { width: auto; min-height: 36px; padding: 5px 10px; }
   .mk { padding: 10px 0 0; }
   .mk .twrap { border: 0; border-radius: 0; border-top: 1px solid var(--line); }
-  .v-transfer .panel:first-child { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px 28px; }
-  .v-transfer .panel:first-child .sel { flex-direction: row; align-items: center; gap: 8px; margin-left: auto; }
-  .v-transfer .panel:first-child select { width: auto; }
   .tbl .btn-sm { min-height: 28px; padding: 3px 10px; }
 
-  /* середина сезона: сверху итог половины и тактика, снизу таблица и основа */
-  .m-top { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
-  .m-bot { display: grid; grid-template-columns: 1fr 420px; align-items: start; }
+  .m-bot { display: grid; align-items: start; }
 }
 
 /* ============ флаги, карта поля, находки скаутов ============ */

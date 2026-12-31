@@ -242,6 +242,12 @@ def run_coach(lang, seasons=6):
     act(app, "coach_accept", "0"); assert app.view == "coach"
     for tab in ("squad", "lineup", "seasons"):
         act(app, "ctab", tab)
+        if tab == "lineup":
+            import re
+            labels = re.findall(r'<select aria-label="([^"]+)" data-onchange="lineup_set"', app.render())
+            assert len(labels) == len(set(labels)) == 11
+        if tab == "squad":
+            assert 'class="blk m-only staff-line"' in app.render()
     act(app, "c_formation", "4-4-2"); act(app, "c_rotation", "some")
     act(app, "lineup_auto", "0")
     pid = app.career.coach["lineup"]["4-4-2"][1]

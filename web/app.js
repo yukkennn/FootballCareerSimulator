@@ -43,10 +43,17 @@ function collectForm() {
 // На широком экране по умолчанию открываем только блоки с классом dopen.
 const wide = matchMedia("(min-width: 1000px)");
 function draw(html) {
+  const view = root.querySelector("main")?.className;
+  const folds = new Map(Array.from(root.querySelectorAll("details[data-fold]"), el => [el.dataset.fold, el.open]));
   root.innerHTML = html;
   const language = root.querySelector(".start-tools [data-act=lang]");
   if (language) document.documentElement.lang = language.textContent.trim().toLowerCase();
   if (wide.matches) root.querySelectorAll("details.dopen").forEach((el) => { el.open = true; });
+  if (folds.size && root.querySelector("main")?.className === view) {
+    root.querySelectorAll("details[data-fold]").forEach(el => {
+      if (folds.has(el.dataset.fold)) el.open = folds.get(el.dataset.fold);
+    });
+  }
   if (root.querySelector("#ai-settings")) settingsFill();
 }
 
