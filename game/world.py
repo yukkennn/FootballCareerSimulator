@@ -858,6 +858,11 @@ class World:
 
     def _nat_lam(self, a, b, home=None, finals=False):
         d = self.nat[a] - self.nat[b]
+        if finals:
+            # У фаворитов небольшая разница OVR не должна решать весь плей-офф.
+            # При силе более слабой команды до 75 сохраняем прежний разрыв.
+            weaker = min(self.nat[a], self.nat[b])
+            d *= 1 - .60 * max(0, min(1, (weaker - 75) / 10))
         factor = math.exp(max(-1.65, min(1.65, (.030 if finals else .023) * d)))
         la, lb = 1.25 * factor, 1.25 / factor
         if home == a:

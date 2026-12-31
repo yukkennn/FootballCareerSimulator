@@ -1,5 +1,6 @@
 """Regression checks for the season transition, UEFA draw and coaching checkpoints."""
 import json
+import math
 import random
 import sys
 import unittest
@@ -347,16 +348,35 @@ class SeasonRules(unittest.TestCase):
         self.assertEqual(bonus("WC", treble + ["USC"], minutes=180), {"treble_plus": 6})
         self.assertEqual(bonus("WC", ["UCL"], minutes=360), {"wc_ucl": 3.3})
 
+    def test_finals_narrow_elite_gap_only(self):
+        w = World(self.data, random.Random(1))
+        w.nat.update(ESP=95, ARG=85, IRN=72)
+        for opponent, gap in (("ARG", 4), ("IRN", 23)):
+            home, away = w._nat_lam("ESP", opponent, finals=True)
+            self.assertAlmostEqual(home, 1.25 * math.exp(.030 * gap))
+            self.assertEqual((away, home), w._nat_lam(opponent, "ESP", finals=True))
+        self.assertAlmostEqual(w._nat_lam("ESP", "ARG")[0], 1.25 * math.exp(.023 * 10))
+
+    def test_wingers_share_reference_even_with_unequal_cohorts(self):
+        common = dict(apps=42, ls=95, ovr=88, award_late=0,
+                      award_evidence=dict(results=[], games=42, goals=20, assists=15))
+        pool = [dict(common, pos=pos, award_rate=rate, id=pos+str(i))
+                for pos, rates in (("LW", [2, 1, 1]), ("RW", [2, 3, 3]))
+                for i, rate in enumerate(rates)]
+        scores = {p["id"]: p["pts"] for p in rank_ballon(pool)}
+        self.assertEqual(scores["LW0"], scores["RW0"])
+        self.assertGreater(scores["LW0"], scores["LW1"])
+
     def test_world_cup_minutes_and_individual_performance(self):
         perf = dict(team_minutes=720, goals=0, assists=0, defensive_games=0, goals_against=0, shutouts=0)
-        for minutes, time in ((0, 0), (71, 0), (72, 1), (180, 2), (288, 4), (432, 6), (540, 7), (648, 8)):
+        for minutes, time in ((0, 0), (71, 0), (72, 1), (180, 1), (288, 2), (432, 3), (540, 4), (648, 5)):
             parts = world_cup_points("ST", dict(perf, minutes=minutes), 8)
             self.assertEqual(parts["time"], time)
             self.assertEqual(parts["impact"], 0)
-            self.assertEqual(parts["title"], round(min(16, minutes / 720 * 32), 1))
+            self.assertEqual(parts["title"], round(min(8, minutes / 720 * 16), 1))
         full = dict(perf, minutes=720, defensive_games=8, shutouts=8)
-        self.assertEqual(world_cup_points("ST", dict(full, goals=7), 8), {"title": 16, "time": 8, "impact": 8})
-        self.assertEqual(world_cup_points("GK", full, 8)["impact"], 8)
+        self.assertEqual(world_cup_points("ST", dict(full, goals=7), 8), {"title": 8, "time": 5, "impact": 19})
+        self.assertEqual(world_cup_points("GK", full, 8)["impact"], 19)
         self.assertLess(world_cup_points("GK", dict(full, shutouts=2, goals_against=9), 8)["impact"], 8)
         self.assertGreater(world_cup_points("CM", dict(full, assists=3), 8)["impact"],
                            world_cup_points("CM", full, 8)["impact"])

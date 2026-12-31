@@ -239,15 +239,16 @@ def award_late_stage(pos, matches):
 def world_cup_points(pos, perf, team_games):
     """Три части награды чемпиона мира. Эпизодический выход не даёт полных очков."""
     share = perf["minutes"] / perf["team_minutes"]
-    title = round(16 * min(1, share / 0.5), 1)
-    scale = ((0.90, 8), (0.75, 7), (0.60, 6), (0.40, 4), (0.25, 2), (0.10, 1))
+    title = round(8 * min(1, share / 0.5), 1)
+    scale = ((0.90, 5), (0.75, 4), (0.60, 3), (0.40, 2), (0.10, 1))
     time = next((points for threshold, points in scale if share >= threshold), 0)
     # Норма за весь турнир, чтобы один удачный выход на замену не давал максимум.
     attack = min(1, (perf["goals"] + 0.7 * perf["assists"]) / max(2, 2.25 * BENCH[pos] * team_games))
     defence = clamp((perf["defensive_games"] + perf["shutouts"] - 0.5 * perf["goals_against"])
                     / (1.5 * team_games), 0, 1)
     weight = W_ATT[pos] if pos != "GK" else 0
-    impact = round(8 * (weight * attack + (1 - weight) * defence), 1)
+    # Верх шкалы доступен за выдающийся турнир, а не просто за выходы в основе.
+    impact = round(19 * (weight * attack + (1 - weight) * defence) ** 2, 1)
     return {"title": title, "time": time, "impact": impact}
 
 
@@ -365,15 +366,21 @@ def rank_ballon(candidates):
     rates = defaultdict(list)
     for player in candidates:
         if player["apps"] >= 15:
-            rates[player["pos"]].append(player["award_rate"])
+            pos = player["pos"]
+            rates[SIDE.get(pos, pos)].append(player["award_rate"])
     centres = {pos: max(0.75, (median(cohort) * len(cohort) + 5) / (len(cohort) + 5))
                for pos, cohort in rates.items()}
     ranked = []
     for player in candidates:
-        relative = player["award_rate"] / centres.get(player["pos"], 1.0)
+        role = SIDE.get(player["pos"], player["pos"])
+        relative = player["award_rate"] / centres.get(role, 1.0)
         evidence = player["award_evidence"]
+        # Для всей линии атаки две трети оценки результативности идут по общей
+        # норме форварда. Одинаковые голы на разных флангах стоят одинаково.
+        if role in ("LW", "CF", "ST") and evidence.get("games"):
+            output = (evidence["goals"] + .7 * evidence["assists"]) / evidence["games"]
+            relative = (relative + 2 * output / (BENCH["ST"] * centres.get("ST", 1.0))) / 3
         if actions := evidence.get("actions"):
-            role = SIDE.get(player["pos"], player["pos"])
             share = WEIGHTS[role][0]
             technique = action_index(player["pos"], evidence, actions)
             relative = share * relative + (1 - share) * technique
