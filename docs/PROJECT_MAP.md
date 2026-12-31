@@ -69,7 +69,7 @@ flowchart TD
 | [web/app.js](../web/app.js) | Запуск Python, события, формы, обновление DOM и работа браузера с файлами |
 | [web/llm.js](../web/llm.js) | Генерация дневника в браузере |
 | [web/style.css](../web/style.css) | Общие цвета, панели, таблицы, кнопки, адаптивность |
-| [web/start.css](../web/start.css) | Стадион и раздевалка |
+| [web/start.css](../web/start.css) | Стадион, раздевалка, профиль, академия, кабинет игрока и предложения клубов |
 | [web/report.css](../web/report.css) | Сводки, вкладки, сетки и награды |
 | [web/sw.js](../web/sw.js) | Кеширование и обновление приложения |
 | [web/manifest.webmanifest](../web/manifest.webmanifest) | Установка приложения, иконки и режим запуска |

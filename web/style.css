@@ -109,20 +109,6 @@ input[type=range] { width: 100%; accent-color: var(--accent); height: 32px; }
 .report-crest .logo:has(img) { background: transparent; font-size: 0; }
 .report-crest .logo img { background: transparent; }
 
-/* --- карточка игрока */
-.pcard { border: 2.5px solid var(--tc); border-radius: 18px; padding: 14px 16px; background: linear-gradient(135deg, #2d3748, #161b24); }
-.pc-top { display: flex; justify-content: space-between; align-items: flex-start; }
-.pc-ovr { font-size: 48px; font-weight: 800; color: var(--tc); line-height: 1; }
-.pc-pos { font-size: 18px; font-weight: 700; }
-.pc-sub { text-align: right; color: var(--muted); font-size: 14px; }
-.pc-sub span { font-size: 12px; }
-.pc-name { text-align: center; overflow-wrap: anywhere; font-size: 19px; font-weight: 700; margin: 8px 0; padding-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,.15); }
-.attr { display: grid; grid-template-columns: 44px 1fr 30px; gap: 8px; align-items: center; padding: 3px 0; }
-.attr .an { color: var(--muted); font-weight: 700; font-size: 14px; }
-.attr b { text-align: right; }
-.bar { height: 10px; border-radius: 5px; background: rgba(255,255,255,.1); overflow: hidden; }
-.bar i { display: block; height: 100%; border-radius: 5px; }
-
 /* --- график */
 .chart svg { width: 100%; height: auto; }
 .chart text { fill: var(--muted); font-size: 11px; }
@@ -306,10 +292,6 @@ details.panel[open] > .panel { border: 0; padding: 8px 0 0; }
   .modal { max-width: 520px; border-radius: 14px; border: 1px solid var(--line2); }
   #toast { bottom: 90px; }
 
-  /* сводка: слева данные, справа карточка */
-  .v-summary { display: grid; grid-template-columns: 1fr 320px; gap: 24px; align-items: start; }
-  .a-card { grid-column: 2; grid-row: 1; }
-  .a-info { grid-column: 1; grid-row: 1; }
   .kv { padding: 10px 0; }
 
   /* карточки клубов: в строку (эмблема, название, строки справа, кнопка) */
@@ -321,7 +303,7 @@ details.panel[open] > .panel { border: 0; padding: 8px 0 0; }
   .ccard .row { flex-wrap: nowrap; }
 
   /* карьера игрока: шапка, слева карточка и график, справа таблица сезонов */
-  .v-career { display: grid; grid-template-columns: 300px 1fr; grid-template-areas: "head head" "left seasons"; align-items: start; }
+  .v-career { display: grid; grid-template-columns: 34% minmax(0,1fr); grid-template-areas: "head head" "left seasons"; align-items: start; }
   .a-head { grid-area: head; }
   .v-career .a-left { grid-area: left; }
   .a-seasons { grid-area: seasons; }

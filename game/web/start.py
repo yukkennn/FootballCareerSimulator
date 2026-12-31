@@ -4,10 +4,10 @@ from ..coach import COACH_START_MIN, COACH_START_MAX
 from ..i18n import tr
 from ..icons import svg
 from ..names import NAME_MAX_LENGTH, name_error, report_name
-from ..positions import HEIGHT_MIN, HEIGHT_MAX, shirt_number
+from ..positions import HEIGHT_MIN, HEIGHT_MAX
 from ..start_view import PITCH, latest_card
 from ..text import stars_text
-from .parts import btn, esc, flag, logo
+from .parts import btn, esc, flag, logo, outfit
 
 
 def tools():
@@ -18,13 +18,6 @@ def tools():
                  extra=f'aria-label="{esc(tr("start.lang"))}"')
     settings = btn(svg("gear"), "settings", kind="ghost", extra=f'aria-label="{esc(tr("web.settings"))}"')
     return f'<div class="start-tools">{careers}{switch}{settings}</div>'
-
-
-def outfit(coach, surname="", pos=""):
-    if coach:
-        return '<img class="suit" src="assets/report/suit.svg" alt="">'
-    return (f'<div class="kit" aria-hidden="true"><b data-surname>{esc(surname)}</b>'
-            f'<strong data-shirt>{shirt_number(pos)}</strong></div>')
 
 
 def menu(data):

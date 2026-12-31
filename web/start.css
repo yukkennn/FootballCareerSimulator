@@ -1,11 +1,11 @@
-/* Главное меню и создание карьеры */
-#app:has(.v-menu,.v-start) {
+/* Главное меню, создание карьеры и кабинет игрока */
+#app:has(.v-menu,.v-start,.v-summary,.v-academy,.v-career,.v-offers) {
   --panel: #202f39; --panel2: #283a46; --line: #354752; --line2: #435865;
   --accent: #54edb1; --muted: #aec2d0; --text: #f4f8fc; --red: #ff7676;
   --inset: clamp(14px, 3vw, 36px); max-width: 1170px; color: var(--text);
 }
-#app:has(.v-menu,.v-start) .topbar { padding: calc(var(--safe-t) + 16px) var(--inset) 16px; border: 0; }
-#app:has(.v-menu,.v-start) h1 { font-size: clamp(18px, 2.3vw, 26px); }
+#app:has(.v-menu,.v-start,.v-summary,.v-academy,.v-career,.v-offers) .topbar { padding: calc(var(--safe-t) + 16px) var(--inset) 16px; border: 0; }
+#app:has(.v-menu,.v-start,.v-summary,.v-academy,.v-career,.v-offers) h1 { font-size: clamp(18px, 2.3vw, 26px); }
 #app:has(.v-menu) h1 { grid-column: 1 / 3; }
 .start-tools, .start-tools .btn, .start-team, .start-numbers, .personal-title, .start-origin,
 .start-origin > span, .start-field button, [data-picker] > span, .v-start .opt > span, .picker-top {
@@ -156,4 +156,85 @@
   .start-pitch .pos small { font-size: 11px; }
   .start-pitch .pos b { font-size: 13px; }
   .start-numbers div, .start-numbers div + div { padding-inline: 10px; }
+}
+
+/* Карьера игрока */
+:is(.v-summary,.v-academy,.v-career,.v-offers) {
+  padding-inline: var(--inset); gap: 16px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+#app:has(.v-summary,.v-academy,.v-career,.v-offers) {
+  .actions { padding-inline: var(--inset); }
+  .topbar h1 { white-space: normal; line-height: 1.2; }
+  .btn { min-height: 44px; }
+  .btn-danger { color: #ffa5a5; border-color: transparent; background: transparent; }
+  .btn-danger:hover { background: #40272e; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  p { margin: 0; line-height: 1.55; }
+  .panel { border-radius: 16px; padding: 16px; }
+  .flag { margin-right: 6px; }
+}
+.pcard, .career-totals, .season-history, .club-list {
+  border: 1px solid var(--line); border-radius: 16px; background: var(--panel);
+}
+.pcard, .club-list { overflow: hidden; }
+.pc-top {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 18px;
+  background: linear-gradient(95deg,#102b2bfa,#102b2bda 50%,#10282b32), url("assets/report/stadium.svg") center/cover;
+}
+.pc-top > div:first-child { min-width: 0; font-weight: 600; }
+.pc-top .kit { position: static; z-index: auto; flex: none; width: 36%; max-width: 154px; transform: none; filter: hue-rotate(165deg) saturate(.72); mask-image: none; }
+.pc-top .kit strong { display: block; margin-top: 4cqw; }
+.pc-ovr { color: var(--accent); font-size: 32px; line-height: 1; }
+.pc-top h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: clamp(20px,2vw,26px); line-height: 1.15; margin: 8px 0; }
+.pc-attrs { padding: 16px 18px; }
+.pc-attrs h3 { margin: 0 0 10px; font-size: 16px; }
+.attr { display: grid; grid-template-columns: min(44%,120px) 1fr 24px; gap: 8px; align-items: center; padding: 4px 0; font-size: 14px; }
+.attr .an { color: var(--muted); }
+.attr b { text-align: right; }
+.bar { height: 6px; border-radius: 5px; background: var(--line2); }
+.bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.v-summary .a-info { gap: 18px; }
+.v-summary .kv b { text-align: right; }
+.v-summary .small { font-size: 14px; }
+.v-career .club-h { background: linear-gradient(110deg,#183d39,var(--panel) 70%); }
+.v-career .club-h .gold { color: var(--text); margin-top: 5px; }
+.career-totals { display: flex; justify-content: space-around; text-align: center; margin: 0; padding: 15px 0; }
+.career-totals dt { font-size: clamp(11px,3vw,14px); color: var(--muted); }
+.career-totals dd { margin: 0; font-weight: 750; font-size: clamp(17px,4vw,23px); }
+.season-label { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; margin-top: 8px; }
+.season-history summary { padding: 14px; font-weight: 650; cursor: pointer; color: var(--accent); }
+.season-history > .muted { padding: 0 14px 12px; }
+.v-career .srow:hover { background: var(--panel2); }
+.v-career .chart { display: grid; grid-template-columns: 1fr minmax(0,62%); align-items: center; }
+.v-career .chart span, .v-career .chart strong { display: block; }
+.v-career .chart span { margin-top: 14px; }
+.v-career .chart strong { font-size: 24px; color: var(--gold); }
+.v-career .chart svg { max-height: 166px; }
+@media (max-width: 520px) {
+  .v-career .chart { display: flex; align-items: stretch; }
+  .v-career .chart > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; }
+  .v-career .chart span { margin: 0 0 0 auto; }
+  .v-career .chart strong { font-size: 16px; }
+}
+.club-list .ccard { border: none; border-radius: 0; padding: 16px; }
+.club-list .ccard + .ccard { border-top: 1px solid var(--line); }
+.club-list .ccard:hover { background: var(--panel2); }
+.club-list .btn-choose { background: #183f38; border: 1px solid #397669; color: var(--accent); }
+.club-list .btn-choose:hover { color: var(--bg); background: var(--accent); }
+.club-list .tag, .v-offers .tag { font-size: 13px; }
+.v-offers > .ccard { background: #193534; border-color: #35665c; }
+.v-offers .cc-lines > :nth-child(2) { color: var(--accent); font-weight: 650; }
+@media (min-width: 800px) {
+  .v-summary { display: grid; grid-template-columns: 42% 1fr; gap: 24px; align-items: start; }
+  :is(.club-list,.v-offers) > .ccard { display: grid; grid-template-columns: 40% 1fr 20%; align-items: center; gap: 16px; }
+  :is(.club-list,.v-offers) .cc-lines { text-align: left; }
+}
+@media (min-width: 1000px) {
+  .season-history .srows { display: none; }
+}
+@media (max-width: 799px) {
+  .v-academy .ccard { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; }
+  .v-academy .cc-head { grid-column: 1 / -1; }
+  .v-academy .btn-choose { padding-inline: 12px; font-size: 14px; }
+  .pc-top .kit { max-width: 108px; }
 }

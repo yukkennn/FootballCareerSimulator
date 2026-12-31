@@ -148,6 +148,7 @@ def run(lang):
     json.loads(app.partial("random_name", json.dumps(form)))
     act(app, "start", "", form)
     assert app.view == "summary"
+    assert '<strong data-shirt>7</strong>' in app.render() and app.render().count('class="attr"') == 6
     act(app, "home")
     assert app.view == "menu" and 'data-act="open_save"' in app.render()
     assert '<strong data-shirt>7</strong>' in app.render()
@@ -155,9 +156,15 @@ def run(lang):
     assert "Ivan Testov" in app.render()
     act(app, "start", "", form)
     act(app, "reroll"); act(app, "to_academy")
+    assert app.render().count('data-act="academy"') == len(app.career.academy_ids)
     act(app, "academy", app.career.academy_ids[0])
+    assert "season-history" not in app.render()
     n = 0
     while app.career.status != "retired" and n < 40:
+        if app.career.seasons:
+            html = app.render()
+            latest = len(app.career.seasons) - 1
+            assert html.index(f'data-arg="{latest}|career"') < html.index('<details class="season-history">')
         out = act(app, "play")
         assert app.view == "report"
         assert '<b>Testov</b><strong>7</strong>' in out["html"]

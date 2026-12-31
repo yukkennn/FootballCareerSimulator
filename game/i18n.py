@@ -719,6 +719,7 @@ T = {
  "web.pick_country": ("Выберите национальность", "Choose a nationality"),
  "web.pick_pos": ("Выберите позицию", "Choose a position"),
  "web.back": ("Назад", "Back"), "web.menu": ("Меню", "Menu"),
+ "web.latest": ("Последний сезон", "Latest season"), "web.history": ("Все сезоны", "All seasons"),
  "web.seasons": ("Сезоны", "Seasons"), "web.no_seasons": ("Сезонов ещё нет: нажмите «Сыграть».", "No seasons yet: tap Play."),
  "web.season_tap": ("Нажмите на сезон, чтобы открыть подробный отчёт", "Tap a season to open its full report"),
  "web.resume": ("Продолжить карьеру", "Continue career"),

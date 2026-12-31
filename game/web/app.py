@@ -292,8 +292,8 @@ class WebApp(CoachScreens):
             tag = c.academy_tag(cid)
             cards.append(club_card(d.clubs[cid], f"{lg['name']} · {d.country_name(lg['country'], i18n.LANG)}", w.stars(cid),
                                    [tr("academy.team", o=round(w.team_ovr(cid)))], esc(tr("academy.choose")), "academy", cid,
-                                   tag=tr("academy." + tag), tag_home=(tag == "home")))
-        body = f'<p class="muted">{esc(tr("academy.sub"))}</p>' + "".join(cards)
+                                   tag=tr("academy." + tag), tag_home=(tag == "home"), country_flag=flag(lg["country"], d)))
+        body = f'<p class="muted">{esc(tr("academy.sub"))}</p>' + '<div class="club-list">' + "".join(cards) + "</div>"
         return screen(esc(tr("academy.title")), body)
 
     def a_academy(self, cid):
@@ -321,6 +321,12 @@ class WebApp(CoachScreens):
         if not out:
             return f'<p class="muted">{esc(tr("web.no_seasons"))}</p>'
         head = tr("col.games") + " · " + tr("col.goals") + " · " + tr("col.cs" if gk else "col.assists")
+        if back == "career":
+            latest = (f'<div class="season-label"><strong>{esc(tr("web.latest"))}</strong>'
+                      f'<span class="muted small">{esc(head)}</span></div>{out[0]}')
+            return (latest + f'<details class="season-history"><summary>{esc(tr("web.history"))} ({len(out)})</summary>'
+                    f'<div class="muted small">{esc(tr("web.season_tap"))}</div>'
+                    f'<div class="srows">{"".join(out)}</div>{self.seasons_table(back)}</details>')
         return (f'<div class="muted small">{esc(tr("web.season_tap"))}</div>'
                 f'<div class="srows m-only"><div class="srh muted small">{esc(head)}</div>{"".join(out)}</div>' + self.seasons_table(back))
 
@@ -330,7 +336,8 @@ class WebApp(CoachScreens):
         gk = c.pos == "GK"
         cols = ["season", "age", "club", "league", "rank", "games", "goals", "cs" if gk else "assists", "ovr", "nat", "trophies_only", "awards"]
         rows = []
-        for i, s in enumerate(c.seasons):
+        for i in (reversed(range(len(c.seasons))) if back == "career" else range(len(c.seasons))):
+            s = c.seasons[i]
             cl = d.clubs[s["club"]]
             intl = s["intl"]
             nat = f"{intl['caps']}/{intl['goals']}" if intl and intl.get("called") else "—"
@@ -354,15 +361,16 @@ class WebApp(CoachScreens):
         if c.parent_id:
             sub += " · " + tr("career.loan", club=d.clubs[c.parent_id]["name"])
         val = money(market_value(pl.ovr(), pl.age, pl.pot))
-        head = (f'<div class="panel club-h">{logo(cl, 56)}<div><div class="h2">{title}</div><div class="muted small">{esc(sub)}</div>'
+        head = (f'<div class="panel club-h a-head">{logo(cl, 56)}<div><div class="h2">{title}</div><div class="muted small">{flag(lg["country"], d)}{esc(sub)}</div>'
                 f'<div class="gold small">{esc(tr("career.age", n=pl.age))} · {esc(tr("career.contract", n=c.contract_left))} · {esc(tr("career.value", v=val))}</div></div></div>')
         pts = [(s["age"], s["ovr"]) for s in c.seasons] + [(pl.age, pl.ovr())]
         g = sum(s["games"] for s in c.seasons); go = sum(s["goals"] for s in c.seasons); a = sum(s["assists"] for s in c.seasons)
         n_aw = sum(1 for x in c.awards if x["code"] != "ballon_top30")
-        totals = f'<div class="panel muted small">{esc(tr("career.totals", g=g, a=go, s=a, t=len(c.trophies), w=n_aw))}</div>'
-        body = (head.replace('class="panel club-h"', 'class="panel club-h a-head"', 1)
-                + f'<div class="a-left">{player_card(pl, d.country_name(c.nat, i18n.LANG), flag(c.nat, d))}{ovr_chart(pts, tr("chart.title"))}</div>'
-                + f'<div class="a-seasons"><div class="h2 mt m-only">{esc(tr("web.seasons"))}</div>{self.season_rows("career")}{totals}'
+        metrics = [("games", g), ("goals", go), ("assists", a), ("cups", len(c.trophies)), ("awards", n_aw)]
+        totals = "".join(f'<div><dt>{esc(tr("season." + key))}</dt><dd>{value}</dd></div>' for key, value in metrics)
+        chart = ovr_chart(pts, tr("chart.title")) if c.seasons else ""
+        body = (head + f'<div class="a-left">{player_card(pl, d.country_name(c.nat, i18n.LANG), flag(c.nat, d))}</div>'
+                + f'<div class="a-seasons"><dl class="career-totals">{totals}</dl>{self.season_rows("career")}{chart}'
                 + f'<p class="muted small">{esc(tr("career.autosave"))}</p></div>')
         play = tr("career.play_academy") if youth else tr(f"career.play_{c.freq if not c.parent_id else 1}")
         footer = btn(esc(tr("career.retire")), "retire", kind="danger") + btn(svg("play") + esc(play), "play", kind="primary", extra="data-busy")
@@ -538,26 +546,30 @@ class WebApp(CoachScreens):
     def v_offers(self):
         c, d, w = self.career, self.d, self.career.world
         cur = d.clubs[c.club_id]; clg = w.league_of(c.club_id); team = w.team_ovr(c.club_id)
-        facts = [tr("offers.current_team", o=round(team)), tr("offers.current_role", r=tr("role." + c.role_for(c.player.ovr() - team))),
+        facts = [tr("offers.team", o=round(team)), tr("offers.role", r=tr("role." + c.role_for(c.player.ovr() - team))),
                  tr("offers.contract_left", n=c.contract_left) if c.contract_left > 0 else tr("offers.contract_over")]
         body = (f'<p class="muted">{esc(tr("reason." + c.offer_reason))}</p>'
                 f'<p class="gold">{esc(tr("offers.you", o=c.player.ovr()))} · {esc(pos_text(c.pos))} · {esc(tr("career.age", n=c.player.age))}</p>'
-                + club_card(cur, f"{tr('offers.current')} · {clg['name']} · {d.country_name(clg['country'], i18n.LANG)}", w.stars(c.club_id), facts,
-                            esc(tr("offers.stay", club=cur["name"])) if c.can_stay else None, "accept", "stay")
-                + (f'<div class="h2 mt">{esc(tr("web.new_offers"))}</div>' if c.offers else ""))
+                + club_card(cur, f"{clg['name']} · {d.country_name(clg['country'], i18n.LANG)}", w.stars(c.club_id), facts,
+                            esc(tr("offers.stay", club=cur["name"])) if c.can_stay else None, "accept", "stay", tag=tr("offers.current"), tag_home=True, country_flag=flag(clg["country"], d))
+                + (f'<div class="h2 mt">{esc(tr("web.new_offers"))}</div><div class="club-list">' if c.offers else ""))
         for i, o in enumerate(c.offers):
             cl = d.clubs[o["club"]]; lg = w.league_of(o["club"])
             tag = tr("offers.kind.loan") if o["kind"] == "loan" else tr("offers.kind.first") if o["kind"] == "first" else None
             if o.get("parent_years"):
                 tag = tr("offers.kind.sign_loan", n=o["parent_years"], club=cur["name"])
             fee = tr("offers.free") if o["fee"] <= 0 and o["kind"] == "transfer" else (money(o["fee"]) if o["fee"] > 0 else "—")
-            lines = [f"{tr('offers.fee')}: {fee}" if o["kind"] == "transfer" else "", tr("offers.years", n=o["years"]),
-                     tr("offers.role", r=tr("role." + o["role"])), tr("offers.team", o=round(w.team_ovr(o["club"])))]
+            lines = [tr("offers.team", o=round(w.team_ovr(o["club"]))), tr("offers.role", r=tr("role." + o["role"])),
+                     tr("offers.years", n=o["years"])]
+            if o["kind"] == "transfer":
+                lines.append(f"{tr('offers.fee')}: {fee}")
             known = stars_mod.players_at(c.stars, o["club"])[:3]
             if known:
                 lines.append(tr("offers.known", n=", ".join(p["name"] for p in known)))
             body += club_card(cl, f"{lg['name']} · {d.country_name(lg['country'], i18n.LANG)}", w.stars(o["club"]), lines,
-                              esc(tr("offers.choose")), "accept", str(i), tag=tag)
+                              esc(tr("offers.choose")), "accept", str(i), tag=tag, country_flag=flag(lg["country"], d))
+        if c.offers:
+            body += "</div>"
         footer = btn(esc(tr("offers.retire")), "retire", kind="danger")
         return screen(esc(tr("offers.title")), body, footer)
 
